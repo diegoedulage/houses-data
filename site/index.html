@@ -342,6 +342,7 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
       <div class="row"><h2 id="map-title">Median sold price by neighbourhood</h2><span class="note">Click an area for details</span></div>
       <div id="map" style="margin-top:8px"></div>
       <div class="legend" id="legend"></div>
+      <div class="note" id="houses-note" hidden style="margin-top:6px"></div>
       <div class="slegend" id="slegend" hidden></div>
       <div class="slegend" id="tlegend" hidden></div>
       <div class="slegend" id="nlegend" hidden></div>
@@ -958,7 +959,7 @@ function tenureMix(idx) {
 }
 function renderArea() {
   const i = state.selected, box = $("area");
-  if (i == null) { clearHouses(); box.innerHTML = `<h2>Neighbourhood</h2><p class="empty">Select an area on the map or a dot in the chart.</p>`; return; }
+  if (i == null) { updateHouses(); box.innerHTML = `<h2>Neighbourhood</h2><p class="empty">Select an area on the map or a dot in the chart.</p>`; return; }
   const a = A[i], g = agg[i];
   const typeCount = [0, 0, 0, 0, 0]; g.idx.forEach(k => typeCount[S.t[k]]++);
   box.innerHTML = `<div class="row"><h2>${a.hood || a.name}</h2><button class="link" id="clear-area">Clear</button></div>
@@ -987,7 +988,7 @@ function renderArea() {
       <td>${S.g[k] >= 0 ? bandLabel(S.g[k]) : "–"}</td><td>${noiseChip(S.z[k])}</td>
       <td>${fmtDate(S.d[k])}</td><td>${gbp(S.p[k])}</td><td>${S.f[k] ? gbpN(S.p[k] / S.f[k]) : "–"}</td></tr>`).join("")}</table>
       <p class="note">Size, rooms, EPC rating and build period come from the home's Energy Performance Certificate; "–" means no certificate could be matched. Rooms are habitable rooms (bedrooms plus living rooms), not bedrooms. Tenure is from the Land Registry; it doesn't say how many years are left on a lease. Road noise is Defra's modelled road-traffic level for 2021 (Lden: a 24-hour average weighted for evening and night) at the home's 10 m square; 55 dB is the level England reports as significant.${unplaced(rows)}</p>` : `<p class="note">No sales match the filters.</p>`;
-    renderHouses(rows);
+    updateHouses();
   }).catch(() => { $("salelist").innerHTML = `<p class="note">Couldn't load addresses.js.</p>`; });
 }
 
@@ -1071,6 +1072,32 @@ function housePopup(ks) {
       : ks.slice().sort((a, b) => S.d[b] - S.d[a]).map(k => saleCard(k, building)
           + (histOf(k) ? (building ? `<details class="hp-more"><summary>Price history (${histOf(k).length} sales)</summary>${historyHtml(k)}</details>` : historyHtml(k)) : "")).join("")}</div>
     <div style="margin-top:6px"><a href="${mapsUrl(addr)}" target="_blank" rel="noopener">Google Maps ↗</a>${svLink(ks[0])}</div></div>`;
+}
+// House icons: every sale matching the filters in the selected neighbourhoods (search box), plus the
+// clicked area's. Capped so a very wide pick can't flood the map with thousands of icons.
+const HOUSE_CAP = 5000;
+let housesWanted = 0;
+function updateHouses() {
+  const areaSet = new Set();
+  if (state.hoods.length) A.forEach((a, i) => { if (inScope(a)) areaSet.add(i); });
+  if (state.selected != null) areaSet.add(state.selected);
+  const rows = [...areaSet].flatMap(i => agg[i].idx);
+  housesWanted = rows.length;
+  const note = $("houses-note");
+  if (!rows.length) { clearHouses(); note.hidden = true; return; }
+  if (rows.length > HOUSE_CAP) {
+    clearHouses(); note.hidden = false;
+    note.textContent = `${rows.length.toLocaleString("en-GB")} homes sold in the selected neighbourhoods: too many to draw. Pick fewer neighbourhoods or narrow the filters to see each house.`;
+    return;
+  }
+  loadAddresses().then(() => {
+    if (housesWanted !== rows.length) return; // a newer update has started
+    renderHouses(rows);
+    const placed = rows.filter(k => llOf(k)).length;
+    note.hidden = !state.hoods.length;
+    note.textContent = `Showing ${placed.toLocaleString("en-GB")} homes sold in the selected neighbourhoods`
+      + (placed < rows.length ? ` (${(rows.length - placed).toLocaleString("en-GB")} without a map position)` : "") + ". Click a house for its details.";
+  });
 }
 function clearHouses() {
   houseLayer.eachLayer(m => m.closePopup()); // close first, so no icon is redrawn mid-removal
