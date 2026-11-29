@@ -261,12 +261,12 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
     <details class="fsec" id="sec-filters" open>
       <summary><span class="fsec-t">Filters</span><span class="fsec-s" id="sum-filters"></span></summary>
       <div class="filters">
-    <div class="lbl wide"><label id="l-hood" for="hood-input">Neighbourhood</label>
+    <div class="lbl wide"><label id="l-hood" for="hood-input">Neighbourhood or postcode</label>
       <div class="hood-search">
         <div class="hood-field">
-          <input id="hood-input" type="search" placeholder="Type a neighbourhood, e.g. Chorlton, Didsbury" autocomplete="off"
+          <input id="hood-input" type="search" placeholder="Type a neighbourhood or postcode, e.g. Didsbury, M20, M20 2 or M20 2AA" autocomplete="off"
             role="combobox" aria-expanded="false" aria-controls="hood-list" aria-autocomplete="list">
-          <ul id="hood-list" class="hood-list" role="listbox" aria-multiselectable="true" aria-label="Matching neighbourhoods" hidden></ul>
+          <ul id="hood-list" class="hood-list" role="listbox" aria-multiselectable="true" aria-label="Matching neighbourhoods and postcodes" hidden></ul>
         </div>
         <div class="chips" id="hood-chips"></div>
       </div>
@@ -472,7 +472,7 @@ const ERAS = [["Pre-war", [0, 1, 2]], ["Post-war", [3, 4, 5, 6]], ["1990s–2000
 // Schools filter values: "P"/"S" (level), "State"/"Private" (funding), "g0"-"g5" (Ofsted colour category)
 const schoolFilterParts = v => ({ lv: v.filter(x => x === "P" || x === "S"), fu: v.filter(x => x === "State" || x === "Private"),
   gr: v.filter(x => /^g\d$/.test(x)).map(x => +x[1]) });
-const DEFAULTS = { hoods: [], lad: [], type: [], tenure: [], built: [], period: ["0"], metric: "price", schools: [], transport: [], bar: "price", priceMin: 0, priceMax: 0, noise: false };
+const DEFAULTS = { hoods: [], pcs: [], lad: [], type: [], tenure: [], built: [], period: ["0"], metric: "price", schools: [], transport: [], bar: "price", priceMin: 0, priceMax: 0, noise: false };
 const state = { ...DEFAULTS, selected: null };
 try {
   const saved = JSON.parse(localStorage.getItem("gm-filters-v2") || "{}");
@@ -483,7 +483,27 @@ const changed = key => v => { state[key] = v; save(); render(); };
 
 // Area scope = councils ticked in "Area" AND neighbourhoods picked in the search box (each either empty = all)
 const hoodKey = a => a.hood + "|" + a.lad;
-const inScope = a => (!state.lad.length || state.lad.includes(a.lad)) && (!state.hoods.length || state.hoods.includes(hoodKey(a)));
+// "Places" picked in the search box: neighbourhoods (whole areas) and postcodes (district "M20", sector
+// "M20 2" or full "M20 2AA": only the sales with that postcode). Areas are in scope if they contain any.
+A.forEach((a, i) => a._i = i);
+const PCS = D.postcodes || [];
+let placeAny = false, hoodAreas = new Set(), pcAreas = new Set(), pcSel = null;
+const pcNorm = t => t.toUpperCase().replace(/\s+/g, " ").trim();
+const pcMatches = (q, p) => !q.includes(" ") ? p.slice(0, p.indexOf(" ")) === q : q.length < p.length ? p.startsWith(q) : p === q;
+const pcKind = q => !q.includes(" ") ? "postcode district" : q.split(" ")[1].length < 3 ? "postcode sector" : "postcode";
+function computePlace() {
+  hoodAreas = new Set(state.hoods.length ? A.filter(a => state.hoods.includes(hoodKey(a))).map(a => a._i) : []);
+  pcSel = null; pcAreas = new Set();
+  if (state.pcs.length) {
+    pcSel = new Uint8Array(PCS.length);
+    PCS.forEach((p, j) => { if (state.pcs.some(q => pcMatches(q, p))) pcSel[j] = 1; });
+    for (let i = 0; i < N; i++) if (pcSel[S.pc[i]]) pcAreas.add(S.a[i]);
+  }
+  placeAny = state.hoods.length > 0 || state.pcs.length > 0;
+}
+const inScope = a => (!state.lad.length || state.lad.includes(a.lad)) && (!placeAny || hoodAreas.has(a._i) || pcAreas.has(a._i));
+const placeLabel = () => { const n = state.hoods.length + state.pcs.length;
+  return !n ? "" : n > 1 ? `${n} places` : state.hoods.length ? state.hoods[0].split("|")[0] : state.pcs[0]; };
 const F = {
   lad: MultiSelect($("f-lad"), {
     labelledBy: "l-lad", onChange: changed("lad"),
@@ -655,6 +675,7 @@ function aggregate() {
     if ((pMin && S.p[i] < pMin) || (pMax && S.p[i] > pMax)) continue;
     const a = A[S.a[i]];
     if (!inScope(a)) continue;
+    if (pcSel && !hoodAreas.has(S.a[i]) && !pcSel[S.pc[i]]) continue; // postcode picks keep only their own sales
     const g = per[S.a[i]];
     g.prices.push(S.p[i]); g.idx.push(i);
     if (S.f[i] > 0) { g.ppm.push(S.p[i] / S.f[i]); g.size.push(S.f[i]); }
@@ -875,13 +896,13 @@ function trendSeries(areaIdx) {
 function renderTrend() {
   const box = $("trend"); if (!TR) { box.innerHTML = `<p class="note">No trend data (site/trends.js).</p>`; return; }
   const scoped = A.map((a, i) => inScope(a) ? i : -1).filter(i => i >= 0), all = A.map((_, i) => i);
-  const scopeLabel = [state.hoods.length ? (state.hoods.length === 1 ? state.hoods[0].split("|")[0] : state.hoods.length + " neighbourhoods") : "",
+  const scopeLabel = [placeLabel(),
     state.lad.length ? F.lad.label() : ""].filter(Boolean).join(" in ") || "Greater Manchester & Cheshire";
   const series = [{ name: scopeLabel, pts: trendSeries(scoped), c: TR_COLORS[0] }];
   if (state.selected != null) series.push({ name: A[state.selected].hood || A[state.selected].name, pts: trendSeries([state.selected]), c: TR_COLORS[1] });
   if (scoped.length !== all.length) series.push({ name: "Greater Manchester & Cheshire", pts: trendSeries(all), c: TR_COLORS[2], dash: true });
   const typeTxt = state.type.length ? state.type.map(t => TYPE_NAMES[+t]).join(", ") : "all property types";
-  $("trend-note").textContent = `Mean price per m² of homes sold each year, ${typeTxt}. Uses each home's EPC floor area (certificates start in 2008, so earlier years use the home's first certificate). Years with fewer than 5 sales are left out. Not adjusted for inflation.`;
+  $("trend-note").textContent = `${state.pcs.length ? "Postcode picks use the whole areas (LSOAs) that contain them. " : ""}Mean price per m² of homes sold each year, ${typeTxt}. Uses each home's EPC floor area (certificates start in 2008, so earlier years use the home's first certificate). Years with fewer than 5 sales are left out. Not adjusted for inflation.`;
   $("trend-legend").innerHTML = series.map(s => `<span class="grade"><i style="background:${s.c};border-radius:2px;height:3px;width:14px"></i>${esc(s.name)}</span>`).join("");
   const narrow = box.clientWidth < 700; // phones: a narrower drawing so the text stays readable
   const W = narrow ? 520 : 1200, H = narrow ? 320 : 300, ml = 56, mr = 14, mt = 12, mb = 28, iw = W - ml - mr, ih = H - mt - mb;
@@ -1079,7 +1100,7 @@ const HOUSE_CAP = 5000;
 let housesWanted = 0;
 function updateHouses() {
   const areaSet = new Set();
-  if (state.hoods.length) A.forEach((a, i) => { if (inScope(a)) areaSet.add(i); });
+  if (placeAny) A.forEach((a, i) => { if (inScope(a)) areaSet.add(i); });
   if (state.selected != null) areaSet.add(state.selected);
   const rows = [...areaSet].flatMap(i => agg[i].idx);
   housesWanted = rows.length;
@@ -1087,15 +1108,15 @@ function updateHouses() {
   if (!rows.length) { clearHouses(); note.hidden = true; return; }
   if (rows.length > HOUSE_CAP) {
     clearHouses(); note.hidden = false;
-    note.textContent = `${rows.length.toLocaleString("en-GB")} homes sold in the selected neighbourhoods: too many to draw. Pick fewer neighbourhoods or narrow the filters to see each house.`;
+    note.textContent = `${rows.length.toLocaleString("en-GB")} homes sold in the selected places: too many to draw. Pick fewer places or narrow the filters to see each house.`;
     return;
   }
   loadAddresses().then(() => {
     if (housesWanted !== rows.length) return; // a newer update has started
     renderHouses(rows);
     const placed = rows.filter(k => llOf(k)).length;
-    note.hidden = !state.hoods.length;
-    note.textContent = `Showing ${placed.toLocaleString("en-GB")} homes sold in the selected neighbourhoods`
+    note.hidden = !placeAny;
+    note.textContent = `Showing ${placed.toLocaleString("en-GB")} homes sold in the selected places`
       + (placed < rows.length ? ` (${(rows.length - placed).toLocaleString("en-GB")} without a map position)` : "") + ". Click a house for its details.";
   });
 }
@@ -1149,44 +1170,74 @@ HOODS.forEach(h => h.search = hoodNorm(h.name + " " + h.lad));
 const HOOD_MAX = 40;
 let hoodActive = -1, hoodMatches = [], hoodTotal = 0;
 const hoodRows = () => (hoodMatches.length > 1 ? 1 : 0) + hoodMatches.length; // row 0 = "select all" when 2+ results
+// sale counts per postcode district / sector / postcode, for the suggestions
+const PC_COUNT = new Map();
+for (let i = 0; i < N; i++) {
+  const p = PCS[S.pc[i]], out = p.slice(0, p.indexOf(" ")), sec = p.slice(0, p.indexOf(" ") + 2);
+  for (const k of [out, sec, p]) PC_COUNT.set(k, (PC_COUNT.get(k) || 0) + 1);
+}
+const PC_DISTRICTS = [...new Set(PCS.map(p => p.slice(0, p.indexOf(" "))))];
+const pcSort = (a, b) => a.length - b.length || a.localeCompare(b, "en", { numeric: true });
+function postcodeMatches(q) {
+  let up = pcNorm(q);
+  if (!/^[A-Z]{1,2}\d/.test(up)) return [];
+  if (!up.includes(" ") && !PC_DISTRICTS.some(d => d.startsWith(up))) {
+    // typed without the space ("M202", "M202AA"): split after the longest district it starts with
+    const out = PC_DISTRICTS.filter(d => up.startsWith(d) && up.length > d.length).sort((x, y) => y.length - x.length)[0];
+    if (out) up = out + " " + up.slice(out.length);
+  }
+  let keys;
+  if (!up.includes(" ")) {
+    keys = PC_DISTRICTS.filter(d => d.startsWith(up)).sort(pcSort);
+    if (PC_DISTRICTS.includes(up)) keys = keys.concat([...new Set(PCS.filter(p => p.startsWith(up + " ")).map(p => p.slice(0, up.length + 2)))].sort(pcSort));
+  } else {
+    const [out, inw] = up.split(" ");
+    keys = inw.length < 1 ? [] : [...new Set(PCS.filter(p => p.startsWith(out + " " + inw[0])).map(p => p.slice(0, out.length + 2)))].filter(k => k.startsWith(up));
+    keys = keys.concat(PCS.filter(p => p.startsWith(up)).sort());
+  }
+  return [...new Set(keys)].map(k => ({ kind: "pc", key: k, name: k, sub: `${pcKind(k)} · ${(PC_COUNT.get(k) || 0).toLocaleString("en-GB")} sale${PC_COUNT.get(k) === 1 ? "" : "s"}` }));
+}
+const isPicked = m => m.kind === "pc" ? state.pcs.includes(m.key) : state.hoods.includes(m.key);
 function hoodSuggest(q, keepActive) {
   const t = hoodNorm(q), list = $("hood-list");
-  const all = !t ? [] : HOODS.filter(h => t.split(" ").every(w => h.search.includes(w)))
-    .sort((a, b) => (b.search.startsWith(t) - a.search.startsWith(t)) || a.name.localeCompare(b.name));
+  const hoods = !t ? [] : HOODS.filter(h => t.split(" ").every(w => h.search.includes(w)))
+    .sort((a, b) => (b.search.startsWith(t) - a.search.startsWith(t)) || a.name.localeCompare(b.name))
+    .map(h => ({ kind: "hood", key: h.key, name: h.name, sub: `${h.lad} · ${h.idx.length} area${h.idx.length > 1 ? "s" : ""}` }));
+  const all = (t ? postcodeMatches(q) : []).concat(hoods);
   hoodTotal = all.length; hoodMatches = all.slice(0, HOOD_MAX);
   if (!keepActive) hoodActive = hoodRows() ? 0 : -1;
-  const picked = new Set(state.hoods), allOn = hoodMatches.length && hoodMatches.every(h => picked.has(h.key));
+  const nPicked = state.hoods.length + state.pcs.length, allOn = hoodMatches.length && hoodMatches.every(isPicked);
   const rows = [];
   if (hoodMatches.length > 1) rows.push(`<li role="option" id="hood-opt-0" data-all="1" aria-selected="${allOn}" class="${hoodActive === 0 ? "active" : ""} all">
     <span class="cb" aria-hidden="true"></span><b>${allOn ? "Untick" : "Select"} all ${hoodMatches.length} results</b></li>`);
   const off = rows.length;
-  hoodMatches.forEach((h, k) => rows.push(`<li role="option" id="hood-opt-${k + off}" data-k="${k}" aria-selected="${picked.has(h.key)}" class="${hoodActive === k + off ? "active" : ""}">
-    <span class="cb" aria-hidden="true"></span><span>${esc(h.name)} <small>· ${esc(h.lad)} · ${h.idx.length} area${h.idx.length > 1 ? "s" : ""}</small></span></li>`));
+  hoodMatches.forEach((m, k) => rows.push(`<li role="option" id="hood-opt-${k + off}" data-k="${k}" aria-selected="${isPicked(m)}" class="${hoodActive === k + off ? "active" : ""}">
+    <span class="cb" aria-hidden="true"></span><span>${esc(m.name)} <small>· ${esc(m.sub)}</small></span></li>`));
   list.innerHTML = rows.join("")
     + (hoodTotal > HOOD_MAX ? `<li aria-disabled="true" class="info"><small>Showing ${HOOD_MAX} of ${hoodTotal}: type more to narrow down</small></li>` : "")
-    + (!hoodMatches.length && t ? `<li aria-disabled="true" class="info"><small>No neighbourhood matches "${esc(q)}"</small></li>` : "")
-    + (hoodMatches.length ? `<li aria-disabled="true" class="info foot"><small>${picked.size ? `${picked.size} picked` : "Tick one or more"}</small><button type="button" class="link" data-hood-done>Done</button></li>` : "");
+    + (!hoodMatches.length && t ? `<li aria-disabled="true" class="info"><small>No neighbourhood or postcode with sales matches "${esc(q)}"</small></li>` : "")
+    + (hoodMatches.length ? `<li aria-disabled="true" class="info foot"><small>${nPicked ? `${nPicked} picked` : "Tick one or more"}</small><button type="button" class="link" data-hood-done>Done</button></li>` : "");
   list.hidden = !t;
   $("hood-input").setAttribute("aria-expanded", !list.hidden);
   $("hood-input").setAttribute("aria-activedescendant", hoodActive >= 0 ? `hood-opt-${hoodActive}` : "");
   list.querySelector("li.active")?.scrollIntoView({ block: "nearest" });
 }
+function setPicked(m, on) {
+  const k = m.kind === "pc" ? "pcs" : "hoods";
+  state[k] = on ? [...new Set(state[k].concat(m.key))] : state[k].filter(x => x !== m.key);
+}
 function hoodToggle(row) {  // row index in the list (0 = "select all" when shown)
   const off = hoodMatches.length > 1 ? 1 : 0;
-  if (off && row === 0) {
-    const keys = hoodMatches.map(h => h.key), allOn = keys.every(k => state.hoods.includes(k));
-    state.hoods = allOn ? state.hoods.filter(k => !keys.includes(k)) : [...new Set(state.hoods.concat(keys))];
-  } else {
-    const h = hoodMatches[row - off]; if (!h) return;
-    state.hoods = state.hoods.includes(h.key) ? state.hoods.filter(k => k !== h.key) : state.hoods.concat(h.key);
-  }
+  if (off && row === 0) { const on = !hoodMatches.every(isPicked); hoodMatches.forEach(m => setPicked(m, on)); }
+  else { const m = hoodMatches[row - off]; if (!m) return; setPicked(m, !isPicked(m)); }
   save(); render();
   hoodSuggest($("hood-input").value, true);   // keep the list open, same text, same highlighted row
 }
 const hoodClose = () => { $("hood-input").value = ""; hoodSuggest(""); };
 function renderHoodChips() {
   $("hood-chips").innerHTML = state.hoods.map(k => { const h = HOOD_BY_KEY.get(k); return h ? `<span class="chip">${esc(h.name)} <small class="note">${esc(h.lad)}</small><button type="button" data-hood-del="${esc(k)}" aria-label="Remove ${esc(h.name)}">×</button></span>` : ""; }).join("")
-    + (state.hoods.length > 1 ? `<button type="button" class="link" data-hood-clear>Clear all</button>` : "");
+    + state.pcs.map(k => `<span class="chip">${esc(k)} <small class="note">${pcKind(k)}</small><button type="button" data-pc-del="${esc(k)}" aria-label="Remove ${esc(k)}">×</button></span>`).join("")
+    + (state.hoods.length + state.pcs.length > 1 ? `<button type="button" class="link" data-hood-clear>Clear all</button>` : "");
 }
 $("hood-input").addEventListener("input", e => hoodSuggest(e.target.value));
 $("hood-input").addEventListener("keydown", e => {
@@ -1209,9 +1260,10 @@ $("hood-list").addEventListener("mousedown", e => {
 $("hood-input").addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== $("hood-input")) { $("hood-list").hidden = true; $("hood-input").setAttribute("aria-expanded", false); } }, 150));
 $("hood-input").addEventListener("focus", e => { if (e.target.value) hoodSuggest(e.target.value); });
 document.addEventListener("click", e => {
-  const d = e.target.closest("[data-hood-del]"), c = e.target.closest("[data-hood-clear]");
+  const d = e.target.closest("[data-hood-del]"), dp = e.target.closest("[data-pc-del]"), c = e.target.closest("[data-hood-clear]");
   if (d) { state.hoods = state.hoods.filter(k => k !== d.dataset.hoodDel); save(); render(); }
-  if (c) { state.hoods = []; save(); render(); }
+  if (dp) { state.pcs = state.pcs.filter(k => k !== dp.dataset.pcDel); save(); render(); }
+  if (c) { state.hoods = []; state.pcs = []; save(); render(); }
 });
 
 // ---------- map icons: white glyphs on a coloured badge (24 x 24 viewBox)
@@ -1549,7 +1601,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("sheet"
 
 // one-line summaries on the two filter sections (useful when they are folded on phones)
 function updateSummaries() {
-  const f = [state.hoods.length ? (state.hoods.length === 1 ? state.hoods[0].split("|")[0] : state.hoods.length + " neighbourhoods") : "", F.lad.label(), state.type.length ? F.type.label() : "", state.tenure.length === 1 ? F.tenure.label() : "",
+  const f = [placeLabel(), F.lad.label(), state.type.length ? F.type.label() : "", state.tenure.length === 1 ? F.tenure.label() : "",
     state.built.length ? "built " + F.built.label() : "", state.priceMin || state.priceMax ? priceLabel() : "", F.period.label()];
   $("sum-filters").textContent = f.filter(Boolean).join(" · ");
   const sel = $("f-metric"), metric = sel.options[sel.selectedIndex].text.replace(/^\s*↳\s*/, "").replace(/\s*\(.*\)$/, "");
@@ -1560,6 +1612,7 @@ function updateSummaries() {
 // ---------- render
 let lastLad = null;
 function render() {
+  computePlace();
   if (state.selected != null && !inScope(A[state.selected])) state.selected = null;
   agg = aggregate();
   const V = VALUE[state.metric] || VALUE.price, step = V.round;
@@ -1572,7 +1625,7 @@ function render() {
     breaks.push(v);
   }
   geoLayer.eachLayer(styleLayer);
-  const ladKey = state.lad.slice().sort().join("|") + "#" + state.hoods.slice().sort().join("|");
+  const ladKey = state.lad.slice().sort().join("|") + "#" + state.hoods.slice().sort().join("|") + "#" + state.pcs.slice().sort().join("|");
   if (ladKey !== lastLad) { lastLad = ladKey; fitScope(); }
   renderLabels(); renderLegend(); renderSchools(); renderStops(); renderNoise(); updateSummaries(); renderHoodChips(); renderTrend(); renderTiles(); renderBars(); renderScatter(); renderArea();
 }
