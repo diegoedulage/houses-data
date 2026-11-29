@@ -411,7 +411,11 @@ for i, a in enumerate(areas):
     z = noise[(sales_idx_area == i) & (noise >= 0)]
     a["noisy"] = round(float((z >= 4).mean()) * 100) if len(z) else None  # % of sold homes at 55 dB+
 
+POSTCODES = sorted(sales.postcode.unique())      # sale postcodes, for postcode search and filtering
+pc_index = {p: i for i, p in enumerate(POSTCODES)}
+
 data = {
+    "postcodes": POSTCODES,
     "updated": sales.date.max().strftime("%Y-%m-%d"),
     "first": sales.date.min().strftime("%Y-%m-%d"),
     "areas": areas,
@@ -426,6 +430,7 @@ data = {
         "t": [TYPES.index(t) for t in sales.type],
         "n": [1 if n == "Y" else 0 for n in sales.new],
         "l": [1 if t == "L" else 0 for t in sales.tenure],  # 1 = leasehold, 0 = freehold
+        "pc": sales.postcode.map(pc_index).tolist(),          # postcode index into "postcodes"
         "f": sales.f.astype(int).tolist(),   # floor area m2 (0 = no EPC match)
         "r": sales.r.astype(int).tolist(),   # habitable rooms
         "e": sales.e.astype(int).tolist(),   # EPC rating index into RATINGS (-1 = none)
