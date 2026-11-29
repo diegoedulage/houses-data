@@ -95,9 +95,10 @@ TYPES = "DSTFO"
 # ---------------------------------------------------------------- EPC facts and coordinates
 # Matched by make_extracts.py (step "epc"): floor area, rooms, rating, build period and UPRN per
 # Land Registry transaction. Coordinates come from OS Open UPRN via the UPRN.
-m = EXT / "epc_matches.parquet"
-if m.exists():
-    em = pd.read_parquet(m).set_index("id")
+em_files = sorted((EXT / "epc_matches").glob("*.parquet"))
+em_all = pd.concat([pd.read_parquet(f) for f in em_files], ignore_index=True) if em_files else None
+if em_all is not None:
+    em = em_all.set_index("id")
     sales["f"] = sales.id.map(em.floor_m2).fillna(0).astype(int)
     sales["r"] = sales.id.map(em.rooms).fillna(0).astype(int)
     sales["e"] = sales.id.map(em.rating).fillna(-1).astype(int)
@@ -107,7 +108,7 @@ if m.exists():
 else:
     sales[["f", "r", "e", "g"]] = [0, 0, -1, -1]
     sales["uprn"] = ""
-    print("No EPC matches (data/extracts/epc_matches.parquet): sizes and ratings left empty")
+    print("No EPC matches (data/extracts/epc_matches/): sizes and ratings left empty")
 
 sale_lat = sale_lon = [0] * len(sales)
 c = EXT / "uprn_coords.parquet"
@@ -163,7 +164,7 @@ def centroid(geom):
 cent = {f["properties"]["LSOA21CD"]: centroid(f["geometry"]) for f in geo["features"]}
 ax = np.array([cent[a["code"]] for a in areas])
 
-gias = pd.read_parquet(EXT / "schools" / "gias.parquet")
+gias = pd.read_parquet(EXT / "schools" / "gias.parquet").rename(columns={"Postcode": "SchoolPostcode"})  # Ofsted files have a Postcode too
 gias = gias[(gias["EstablishmentStatus (name)"] == "Open") & gias.Easting.notna()]
 gias["e"], gias["n"] = gias.Easting.astype(float), gias.Northing.astype(float)
 gias["laestab"] = gias["LA (code)"].fillna("") + gias["EstablishmentNumber"].fillna("").str.zfill(4)
@@ -241,6 +242,14 @@ for row in sch.to_dict("records"):
          "gender": txt(row["Gender (name)"]) if txt(row["Gender (name)"]) in ("Boys", "Girls") else "",
          "faith": "" if faith in ("", "None", "Does not apply", "Unknown") else faith,
          "web": txt(row["SchoolWebsite"]), "link": txt(row["link"]),
+         "addr": ", ".join(x for x in [txt(row.get("Street")), txt(row.get("Locality")), txt(row.get("Town")), txt(row.get("SchoolPostcode"))] if x),
+         "phone": txt(row.get("TelephoneNum")),
+         "headteacher": " ".join(x for x in [txt(row.get("HeadTitle (name)")).replace("Not applicable", ""), txt(row.get("HeadFirstName")), txt(row.get("HeadLastName"))] if x),
+         "headRole": txt(row.get("HeadPreferredJobTitle")),
+         "admissions": txt(row.get("AdmissionsPolicy (name)")).replace("Not applicable", ""),
+         "nursery": txt(row.get("NurseryProvision (name)")),
+         "sixth": txt(row.get("OfficialSixthForm (name)")),
+         "trust": txt(row.get("Trusts (name)")),
          "capacity": int(row["SchoolCapacity"]) if isinstance(row["SchoolCapacity"], str) and row["SchoolCapacity"].isdigit() else None,
          **({"census": census[row["laestab"]]} if row["laestab"] in census else {}),
          "cat": 0, "scheme": "", "date": "", "head": "", "grades": []}
@@ -313,9 +322,33 @@ def stop_name(r):
     return n
 
 
-stops = {"m": nap["mode"].tolist(), "name": [stop_name(r) for r in nap.itertuples()],
+stops = {"m": nap["mode"].tolist(), "name": [stop_name(r) for r in nap.itertuples()], "atco": nap.ATCOCode.tolist(),
          "lat": [round(float(v), 5) for v in nap.Latitude], "lon": [round(float(v), 5) for v in nap.Longitude]}
 (OUT / "stops.js").write_text("window.GM_STOPS=" + json.dumps(stops, separators=(",", ":")) + ";")
+
+# Lines serving each stop (bus: BODS GTFS; tram: TfGM GTFS), loaded by the page on demand
+if (EXT / "stop_lines.parquet").exists():
+    sl = pd.read_parquet(EXT / "stop_lines.parquet")
+    sl = sl[sl.stop.isin(set(nap.ATCOCode))]
+
+    def clean_towards(t):
+        seen = []
+        for h in t.split(" / "):
+            h = re.sub(r"\s*\(Manchester Metrolink\)$", "", h).strip()
+            if h and h not in seen:
+                seen.append(h)
+        return " / ".join(seen[:3])
+
+    def line_sort(line):  # 7, 7A, 50, 192, X50, Blue Line: numbers first, in numeric order
+        m = re.match(r"(\D*)(\d+)(.*)", line)
+        return (0, int(m.group(2)), m.group(1), m.group(3)) if m and not m.group(1) else (1, 0, line, "")
+
+    lines = {}
+    for stop, g in sl.groupby("stop"):
+        rows = sorted(g.itertuples(), key=lambda r: line_sort(r.line))
+        lines[stop] = [[r.line, clean_towards(r.towards), r.operator, 1 if r.trips < 10 else 0] for r in rows]
+    (OUT / "lines.js").write_text("window.GM_LINES=" + json.dumps(lines, separators=(",", ":")) + ";")
+    print(f"Lines: {len(lines):,} stops with bus or tram lines (site/lines.js {(OUT / 'lines.js').stat().st_size / 1e6:.1f} MB)")
 
 px = nap[["e", "n"]].to_numpy()
 mode = nap["mode"].to_numpy()
@@ -439,6 +472,28 @@ with_hist = sum(1 for h in hist_of_sale if h >= 0)
 print(f"Sale history: {with_hist:,} sales ({with_hist / len(sales):.0%}) have earlier or later sales of the same home"
       f" (records back to {min(old_years) if old_years else SALES_FROM})")
 (OUT / "history.js").write_text("window.GM_HIST=" + json.dumps({"homes": keys, "sale": hist_of_sale}, separators=(",", ":")) + ";")
+
+# ---------------------------------------------------------------- price per m2 over time
+# Mean £/m² per area, year and property type for every standard sale since 1995 with an EPC floor
+# area. Stored as sums and counts so any set of areas and types combines exactly in the browser.
+# Implausible values (under £300 or over £20,000 per m², floor areas under 15 m²) are left out.
+if em_all is not None:
+    t = pd.concat([pd.read_parquet(EXT / "ppd" / f"pp-{y}.parquet", columns=["id", "price", "date", "postcode", "type", "category"])
+                   for y in PPD_YEARS], ignore_index=True)
+    t = t[t.category == "A"].merge(lookup[["pcds", "lsoa21cd"]], left_on="postcode", right_on="pcds")
+    t = t[t.lsoa21cd.isin(idx)].merge(em_all[["id", "floor_m2"]], on="id")
+    t["ppm"] = t.price.astype(float) / t.floor_m2
+    t = t[(t.floor_m2 >= 15) & t.ppm.between(300, 20000)]
+    t["y"] = t.date.str[:4].astype(int)
+    years = list(range(min(PPD_YEARS), max(PPD_YEARS) + 1))
+    nA, nY, nT = len(areas), len(years), len(TYPES)
+    flat = (t.lsoa21cd.map(idx).to_numpy() * nY + (t.y.to_numpy() - years[0])) * nT + t.type.map(TYPES.index).to_numpy()
+    sums = np.bincount(flat, weights=t.ppm.to_numpy(), minlength=nA * nY * nT)
+    cnts = np.bincount(flat, minlength=nA * nY * nT)
+    (OUT / "trends.js").write_text("window.GM_TREND=" + json.dumps(
+        {"years": years, "types": TYPES, "sum": [int(round(v)) for v in sums], "n": cnts.tolist()}, separators=(",", ":")) + ";")
+    print(f"Price per m² trend: {len(t):,} sales {years[0]}-{years[-1]} "
+          f"(site/trends.js {(OUT / 'trends.js').stat().st_size / 1e6:.1f} MB)")
 
 (OUT / "addresses.js").write_text(
     "window.GM_ADDR=" + json.dumps([address(r) for r in sales.itertuples()], separators=(",", ":")) + ";\n"

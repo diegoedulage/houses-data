@@ -13,7 +13,7 @@ What changes over time, and what this does about it:
   OS Open UPRN   new addresses every ~6 weeks; only needed for newly matched sales -> --uprn
   Schools        register changes daily, Ofsted/census publish a few times a year -> register
                  re-downloaded; Ofsted and census URLs in download_data.sh when a new release is out
-  Transport      NaPTAN changes slowly -> re-downloaded (small)
+  Transport      NaPTAN changes slowly; bus/tram timetables (lines per stop) weekly -> both re-downloaded
 Deprivation (IoD 2025), boundaries, names and road noise only change with new national releases.
 """
 import argparse
@@ -29,6 +29,8 @@ LR = "http://prod.publicdata.landregistry.gov.uk.s3-website-eu-west-1.amazonaws.
 NAPTAN = "https://naptan.api.dft.gov.uk/v1/access-nodes?dataFormat=csv&atcoAreaCodes={a}"
 GIAS = "https://ea-edubase-api-prod.azurewebsites.net/edubase/downloads/public/edubasealldata{d}.csv"
 UPRN = "https://api.os.uk/downloads/v1/products/OpenUPRN/downloads?area=GB&format=CSV&redirect"
+GTFS = {"bods_north_west.zip": "https://data.bus-data.dft.gov.uk/timetable/download/gtfs-file/north_west/",
+        "tfgm.zip": "https://odata.tfgm.com/opendata/downloads/TfGMgtfsnew.zip"}
 
 
 def run(cmd):
@@ -69,9 +71,11 @@ if not a.no_download:
             break
         except subprocess.CalledProcessError:
             continue
+    for name, url in GTFS.items():  # bus and tram timetables change weekly
+        fetch(url, RAW / "gtfs" / name)
     if a.uprn:
         fetch(UPRN, RAW / "uprn" / "osopenuprn_csv.zip")
-    steps += ["schools", "census", "naptan"]
+    steps += ["schools", "census", "naptan", "lines"]
 
 steps = ["ppd"] + steps
 run(PY + ["make_extracts.py", "ppd", "--years", *map(str, years)])

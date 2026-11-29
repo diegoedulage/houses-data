@@ -120,6 +120,39 @@ th { color: var(--ink-2); font-weight: 600; }
 .pr-presets button { font: inherit; font-size: 11px; color: var(--ink-2); background: var(--page); border: 1px solid var(--border);
   border-radius: 999px; padding: 3px 9px; cursor: pointer; }
 .pr-presets button:hover { color: var(--ink); border-color: var(--accent); }
+.dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12px; margin-top: 6px; }
+.dl span:nth-child(odd) { color: var(--ink-2); }
+.near { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--grid); font-size: 12px; }
+.near h4 { margin: 0 0 3px; font-size: 12px; }
+.lines { display: flex; flex-direction: column; gap: 3px; max-height: 220px; overflow-y: auto; }
+.line-row { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: baseline; }
+.line-chip { display: inline-block; min-width: 34px; text-align: center; font-weight: 700; font-size: 11px; padding: 1px 5px;
+  border-radius: 4px; border: 1px solid var(--border); background: var(--hover); color: var(--ink); }
+.hood-search { position: relative; }
+.hood-field { position: relative; } /* the results list hangs from the box, so chips appearing below don't move it */
+.hood-search input { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: 6px 10px; width: 100%; min-width: 220px; }
+.hood-search input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.hood-list { position: absolute; z-index: 1600; top: calc(100% + 4px); left: 0; right: 0; min-width: 260px; max-height: 300px; overflow: auto;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: 4px; margin: 0; list-style: none; }
+.hood-list li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 13px; color: var(--ink); }
+.hood-list li.active, .hood-list li:not(.info):hover { background: var(--hover); }
+.hood-list li.info { cursor: default; color: var(--muted); }
+.hood-list li.foot { justify-content: space-between; border-top: 1px solid var(--grid); margin-top: 4px; position: sticky; bottom: -4px; background: var(--surface); }
+.hood-list li.all { border-bottom: 1px solid var(--grid); margin-bottom: 2px; }
+.hood-list .cb { flex: none; width: 15px; height: 15px; border: 1.5px solid var(--ink-2); border-radius: 3px; background: var(--surface); position: relative; }
+.hood-list li[aria-selected="true"] .cb { background: var(--accent); border-color: var(--accent); }
+.hood-list li[aria-selected="true"] .cb::after { content: ""; position: absolute; left: 4px; top: 1px; width: 4px; height: 8px;
+  border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.hood-list li small { color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink); background: var(--hover);
+  border: 1px solid var(--border); border-radius: 999px; padding: 2px 4px 2px 9px; }
+.chip button { font: inherit; border: 0; background: none; color: var(--ink-2); cursor: pointer; padding: 0 4px; font-size: 14px; line-height: 1; }
+.hood-label { background: none; border: 0; pointer-events: none !important; }
+.hood-label span { display: block; transform: translate(-50%, -50%); white-space: nowrap; font: 600 11px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: #0b0b0b; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff; letter-spacing: .01em; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hood-label span { color: #f0efec; text-shadow: 0 0 3px #000, 0 0 3px #000; } }
 .fsecs { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
 .fsec { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 6px 14px; }
 .fsec > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 10px; padding: 6px 0; min-width: 0; }
@@ -130,6 +163,9 @@ th { color: var(--ink-2); font-weight: 600; }
 .fsec-t { font-weight: 600; font-size: 14px; flex: none; }
 .fsec-s { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .fsec .filters { margin: 6px 0 8px; }
+/* the neighbourhood search has a line of its own; the other filters wrap on the lines below */
+#sec-filters .filters > .lbl.wide { flex: 0 0 100%; }
+#sec-filters .hood-search { max-width: 560px; }
 .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3000; max-height: 68vh; overflow-y: auto; overscroll-behavior: contain;
   background: var(--surface); color: var(--ink); border-radius: 16px 16px 0 0; box-shadow: 0 -8px 28px rgba(0,0,0,.28);
   padding: 0 16px calc(16px + env(safe-area-inset-bottom)); font-size: 13px; }
@@ -225,6 +261,16 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
     <details class="fsec" id="sec-filters" open>
       <summary><span class="fsec-t">Filters</span><span class="fsec-s" id="sum-filters"></span></summary>
       <div class="filters">
+    <div class="lbl wide"><label id="l-hood" for="hood-input">Neighbourhood</label>
+      <div class="hood-search">
+        <div class="hood-field">
+          <input id="hood-input" type="search" placeholder="Type a neighbourhood, e.g. Chorlton, Didsbury" autocomplete="off"
+            role="combobox" aria-expanded="false" aria-controls="hood-list" aria-autocomplete="list">
+          <ul id="hood-list" class="hood-list" role="listbox" aria-multiselectable="true" aria-label="Matching neighbourhoods" hidden></ul>
+        </div>
+        <div class="chips" id="hood-chips"></div>
+      </div>
+    </div>
     <div class="lbl"><span id="l-lad">Area</span><div class="ms" id="f-lad"></div></div>
     <div class="lbl"><span id="l-type">Property type</span><div class="ms" id="f-type"></div></div>
     <div class="lbl"><span id="l-tenure">Tenure</span><div class="ms" id="f-tenure"></div></div>
@@ -296,6 +342,7 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
       <div class="row"><h2 id="map-title">Median sold price by neighbourhood</h2><span class="note">Click an area for details</span></div>
       <div id="map" style="margin-top:8px"></div>
       <div class="legend" id="legend"></div>
+      <div class="note" id="houses-note" hidden style="margin-top:6px"></div>
       <div class="slegend" id="slegend" hidden></div>
       <div class="slegend" id="tlegend" hidden></div>
       <div class="slegend" id="nlegend" hidden></div>
@@ -313,6 +360,14 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
   </div>
 
   <div class="card" style="margin-top:14px">
+    <div class="row"><h2>Average price per m² over time</h2><button class="link" id="toggle-trend-table">Show table</button></div>
+    <div class="note" id="trend-note"></div>
+    <div class="slegend" id="trend-legend"></div>
+    <div class="chart" id="trend"></div>
+    <div id="trend-table" hidden></div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
     <h2>Each neighbourhood: deprivation rank vs median price</h2>
     <div class="note">One dot per LSOA with at least 3 sales in the period. Rank 1 is the most deprived of England's 33,755 areas. Price on a log scale.</div>
     <div class="chart" id="scatter"></div>
@@ -322,7 +377,7 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
     MHCLG English Indices of Deprivation 2025 · MHCLG Energy Performance of Buildings data (floor area, rooms, rating, build period; no EPC addresses are used on this page) ·
     ONS Postcode to OA (2021) to LSOA lookup and LSOA 2021 boundaries · House of Commons Library MSOA Names · OS Open UPRN ·
     DfE Get Information about Schools · DfE Schools, pupils and their characteristics (January 2026) · Ofsted inspection outcomes (31 August 2026) ·
-    DfT NaPTAN · Defra strategic noise mapping, Round 4 (2021).<br>
+    DfT NaPTAN · DfT Bus Open Data Service timetables · Metrolink lines: © Transport for Greater Manchester, <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database Licence</a> · Defra strategic noise mapping, Round 4 (2021).<br>
     Contains HM Land Registry data © Crown copyright and database right 2026. This data is licensed under the Open Government Licence v3.0.
     Contains OS data © Crown copyright and database right 2026. Contains Royal Mail data © Royal Mail copyright and database right 2026.
     Source: Office for National Statistics licensed under the Open Government Licence v.3.0.
@@ -340,6 +395,7 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
 <script src="boundaries.js"></script>
 <script src="schools.js"></script>
 <script src="stops.js"></script>
+<script src="trends.js"></script>
 <script>
 (() => {
 const D = window.GM_DATA, S = D.sales, A = D.areas, N = S.p.length;
@@ -416,7 +472,7 @@ const ERAS = [["Pre-war", [0, 1, 2]], ["Post-war", [3, 4, 5, 6]], ["1990s–2000
 // Schools filter values: "P"/"S" (level), "State"/"Private" (funding), "g0"-"g5" (Ofsted colour category)
 const schoolFilterParts = v => ({ lv: v.filter(x => x === "P" || x === "S"), fu: v.filter(x => x === "State" || x === "Private"),
   gr: v.filter(x => /^g\d$/.test(x)).map(x => +x[1]) });
-const DEFAULTS = { lad: [], type: [], tenure: [], built: [], period: ["0"], metric: "price", schools: [], transport: [], bar: "price", priceMin: 0, priceMax: 0, noise: false };
+const DEFAULTS = { hoods: [], lad: [], type: [], tenure: [], built: [], period: ["0"], metric: "price", schools: [], transport: [], bar: "price", priceMin: 0, priceMax: 0, noise: false };
 const state = { ...DEFAULTS, selected: null };
 try {
   const saved = JSON.parse(localStorage.getItem("gm-filters-v2") || "{}");
@@ -425,7 +481,9 @@ try {
 const save = () => { try { localStorage.setItem("gm-filters-v2", JSON.stringify({ ...state, selected: null })); } catch (e) {} };
 const changed = key => v => { state[key] = v; save(); render(); };
 
-const inScope = a => !state.lad.length || state.lad.includes(a.lad);
+// Area scope = councils ticked in "Area" AND neighbourhoods picked in the search box (each either empty = all)
+const hoodKey = a => a.hood + "|" + a.lad;
+const inScope = a => (!state.lad.length || state.lad.includes(a.lad)) && (!state.hoods.length || state.hoods.includes(hoodKey(a)));
 const F = {
   lad: MultiSelect($("f-lad"), {
     labelledBy: "l-lad", onChange: changed("lad"),
@@ -802,6 +860,61 @@ function renderScatter() {
   });
 }
 
+// ---------- average price per m² over time (all sales since 1995 with an EPC floor area)
+const TR = window.GM_TREND;
+const TR_COLORS = ["#2a78d6", "#eb6834", "#898781"]; // selection, clicked area, everything
+function trendSeries(areaIdx) {
+  if (!TR) return null;
+  const nY = TR.years.length, types = state.type.length ? state.type.map(Number) : [0, 1, 2, 3, 4];
+  const sum = new Float64Array(nY), n = new Float64Array(nY);
+  for (const i of areaIdx) for (let y = 0; y < nY; y++) for (const t of types) {
+    const k = (i * nY + y) * 5 + t; sum[y] += TR.sum[k]; n[y] += TR.n[k];
+  }
+  return TR.years.map((yr, y) => ({ yr, v: n[y] >= 5 ? sum[y] / n[y] : null, n: n[y] })); // under 5 sales: too few to show
+}
+function renderTrend() {
+  const box = $("trend"); if (!TR) { box.innerHTML = `<p class="note">No trend data (site/trends.js).</p>`; return; }
+  const scoped = A.map((a, i) => inScope(a) ? i : -1).filter(i => i >= 0), all = A.map((_, i) => i);
+  const scopeLabel = [state.hoods.length ? (state.hoods.length === 1 ? state.hoods[0].split("|")[0] : state.hoods.length + " neighbourhoods") : "",
+    state.lad.length ? F.lad.label() : ""].filter(Boolean).join(" in ") || "Greater Manchester & Cheshire";
+  const series = [{ name: scopeLabel, pts: trendSeries(scoped), c: TR_COLORS[0] }];
+  if (state.selected != null) series.push({ name: A[state.selected].hood || A[state.selected].name, pts: trendSeries([state.selected]), c: TR_COLORS[1] });
+  if (scoped.length !== all.length) series.push({ name: "Greater Manchester & Cheshire", pts: trendSeries(all), c: TR_COLORS[2], dash: true });
+  const typeTxt = state.type.length ? state.type.map(t => TYPE_NAMES[+t]).join(", ") : "all property types";
+  $("trend-note").textContent = `Mean price per m² of homes sold each year, ${typeTxt}. Uses each home's EPC floor area (certificates start in 2008, so earlier years use the home's first certificate). Years with fewer than 5 sales are left out. Not adjusted for inflation.`;
+  $("trend-legend").innerHTML = series.map(s => `<span class="grade"><i style="background:${s.c};border-radius:2px;height:3px;width:14px"></i>${esc(s.name)}</span>`).join("");
+  const narrow = box.clientWidth < 700; // phones: a narrower drawing so the text stays readable
+  const W = narrow ? 520 : 1200, H = narrow ? 320 : 300, ml = 56, mr = 14, mt = 12, mb = 28, iw = W - ml - mr, ih = H - mt - mb;
+  const vals = series.flatMap(s => s.pts.map(p => p.v).filter(v => v != null));
+  box.innerHTML = "";
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Average price per square metre by year" }, box);
+  if (!vals.length) { el("text", { x: W / 2, y: H / 2, "text-anchor": "middle" }, svg).textContent = "Not enough sales with a floor area for this selection"; return; }
+  const max = niceMax(Math.max(...vals)), yrs = TR.years, X = i => ml + iw * i / (yrs.length - 1), Y = v => mt + ih - ih * v / max;
+  for (let t = 0; t <= 4; t++) { const y = mt + ih - ih * t / 4;
+    el("line", { x1: ml, x2: W - mr, y1: y, y2: y, stroke: t ? css("--grid") : css("--axis") }, svg);
+    el("text", { x: ml - 8, y: y + 4, "text-anchor": "end" }, svg).textContent = "£" + Math.round(max * t / 4).toLocaleString("en-GB"); }
+  const step = narrow ? 10 : 5;
+  yrs.forEach((yr, i) => { if (yr % step === 0 || (i === yrs.length - 1 && yr % step >= 3)) el("text", { x: X(i), y: H - 8, "text-anchor": "middle" }, svg).textContent = yr; });
+  for (const s of series) {
+    let d = "", pen = false;
+    s.pts.forEach((p, i) => { if (p.v == null) { pen = false; return; } d += `${pen ? "L" : "M"}${X(i).toFixed(1)},${Y(p.v).toFixed(1)}`; pen = true; });
+    el("path", { d, fill: "none", stroke: s.c, "stroke-width": 2, "stroke-linejoin": "round", ...(s.dash ? { "stroke-dasharray": "5 4" } : {}) }, svg);
+  }
+  const cross = el("line", { y1: mt, y2: mt + ih, stroke: css("--axis"), "stroke-width": 1, visibility: "hidden" }, svg);
+  const dots = series.map(s => el("circle", { r: 4, fill: s.c, stroke: css("--surface"), "stroke-width": 2, visibility: "hidden" }, svg));
+  const hit = el("rect", { x: ml, y: mt, width: iw, height: ih, fill: "transparent" }, svg);
+  hit.addEventListener("mousemove", e => {
+    const r = svg.getBoundingClientRect(), i = Math.max(0, Math.min(yrs.length - 1, Math.round(((e.clientX - r.left) * W / r.width - ml) / iw * (yrs.length - 1))));
+    cross.setAttribute("x1", X(i)); cross.setAttribute("x2", X(i)); cross.setAttribute("visibility", "visible");
+    series.forEach((s, k) => { const p = s.pts[i]; dots[k].setAttribute("visibility", p.v == null ? "hidden" : "visible"); if (p.v != null) { dots[k].setAttribute("cx", X(i)); dots[k].setAttribute("cy", Y(p.v)); } });
+    showTip(`<div><b>${yrs[i]}</b></div>` + series.map(s => { const p = s.pts[i];
+      return `<div><span class="grade"><i style="background:${s.c}"></i>${esc(s.name)}</span>: <b>${p.v == null ? "–" : gbpN(p.v) + "/m²"}</b> <span class="note">(${p.n.toLocaleString("en-GB")} sales)</span></div>`; }).join(""), e);
+  });
+  hit.addEventListener("mouseleave", () => { cross.setAttribute("visibility", "hidden"); dots.forEach(d => d.setAttribute("visibility", "hidden")); hideTip(); });
+  $("trend-table").innerHTML = `<table><tr><th>Year</th>${series.map(s => `<th>${esc(s.name)}</th>`).join("")}</tr>${yrs.map((yr, i) => `<tr><td>${yr}</td>${series.map(s => `<td>${s.pts[i].v == null ? "–" : gbpN(s.pts[i].v)}</td>`).join("")}</tr>`).reverse().join("")}</table>`;
+}
+$("toggle-trend-table").addEventListener("click", e => { const t = $("trend-table"); t.hidden = !t.hidden; e.target.textContent = t.hidden ? "Show table" : "Hide table"; });
+
 // ---------- area panel
 let addrLoading = null;
 // addresses.js (addresses + coordinates) and history.js (sales since 1995) load on the first area click.
@@ -815,7 +928,7 @@ const DOM_ROWS = [["imd", "Overall (IMD)"], ["income", "Income"], ["employment",
 function selectArea(i, pan) {
   if (compact()) { map.closePopup(); showSheet(`${tipArea(i)}<button type="button" class="go" data-goto="area">Full details, schools &amp; sales ↓</button>`); }
   state.selected = i; geoLayer.eachLayer(l => { styleLayer(l); if (pan && l._i === i) map.fitBounds(l.getBounds(), { maxZoom: 16, padding: [20, 20] }); });
-  renderArea(); renderScatter();
+  renderArea(); renderScatter(); renderTrend();
 }
 // Official EPC band colours (A dark green → G red), always with the letter.
 const EPC_COLORS = ["#008054", "#19b459", "#8dce46", "#ffd500", "#fcaa65", "#ef8023", "#e9153b"];
@@ -846,7 +959,7 @@ function tenureMix(idx) {
 }
 function renderArea() {
   const i = state.selected, box = $("area");
-  if (i == null) { clearHouses(); box.innerHTML = `<h2>Neighbourhood</h2><p class="empty">Select an area on the map or a dot in the chart.</p>`; return; }
+  if (i == null) { updateHouses(); box.innerHTML = `<h2>Neighbourhood</h2><p class="empty">Select an area on the map or a dot in the chart.</p>`; return; }
   const a = A[i], g = agg[i];
   const typeCount = [0, 0, 0, 0, 0]; g.idx.forEach(k => typeCount[S.t[k]]++);
   box.innerHTML = `<div class="row"><h2>${a.hood || a.name}</h2><button class="link" id="clear-area">Clear</button></div>
@@ -865,7 +978,7 @@ function renderArea() {
     ${schoolsHtml(a)}
     <h3 style="font-size:13px;margin:12px 0 0">Sales</h3>
     <div class="salelist" id="salelist"><p class="note">Loading sales…</p></div>`;
-  $("clear-area").onclick = () => { state.selected = null; geoLayer.eachLayer(styleLayer); renderArea(); renderScatter(); };
+  $("clear-area").onclick = () => { state.selected = null; geoLayer.eachLayer(styleLayer); renderArea(); renderScatter(); renderTrend(); };
   loadAddresses().then(() => {
     if (state.selected !== i) return;
     const rows = g.idx.slice().sort((x, y) => S.d[y] - S.d[x]);
@@ -875,7 +988,7 @@ function renderArea() {
       <td>${S.g[k] >= 0 ? bandLabel(S.g[k]) : "–"}</td><td>${noiseChip(S.z[k])}</td>
       <td>${fmtDate(S.d[k])}</td><td>${gbp(S.p[k])}</td><td>${S.f[k] ? gbpN(S.p[k] / S.f[k]) : "–"}</td></tr>`).join("")}</table>
       <p class="note">Size, rooms, EPC rating and build period come from the home's Energy Performance Certificate; "–" means no certificate could be matched. Rooms are habitable rooms (bedrooms plus living rooms), not bedrooms. Tenure is from the Land Registry; it doesn't say how many years are left on a lease. Road noise is Defra's modelled road-traffic level for 2021 (Lden: a 24-hour average weighted for evening and night) at the home's 10 m square; 55 dB is the level England reports as significant.${unplaced(rows)}</p>` : `<p class="note">No sales match the filters.</p>`;
-    renderHouses(rows);
+    updateHouses();
   }).catch(() => { $("salelist").innerHTML = `<p class="note">Couldn't load addresses.js.</p>`; });
 }
 
@@ -960,6 +1073,32 @@ function housePopup(ks) {
           + (histOf(k) ? (building ? `<details class="hp-more"><summary>Price history (${histOf(k).length} sales)</summary>${historyHtml(k)}</details>` : historyHtml(k)) : "")).join("")}</div>
     <div style="margin-top:6px"><a href="${mapsUrl(addr)}" target="_blank" rel="noopener">Google Maps ↗</a>${svLink(ks[0])}</div></div>`;
 }
+// House icons: every sale matching the filters in the selected neighbourhoods (search box), plus the
+// clicked area's. Capped so a very wide pick can't flood the map with thousands of icons.
+const HOUSE_CAP = 5000;
+let housesWanted = 0;
+function updateHouses() {
+  const areaSet = new Set();
+  if (state.hoods.length) A.forEach((a, i) => { if (inScope(a)) areaSet.add(i); });
+  if (state.selected != null) areaSet.add(state.selected);
+  const rows = [...areaSet].flatMap(i => agg[i].idx);
+  housesWanted = rows.length;
+  const note = $("houses-note");
+  if (!rows.length) { clearHouses(); note.hidden = true; return; }
+  if (rows.length > HOUSE_CAP) {
+    clearHouses(); note.hidden = false;
+    note.textContent = `${rows.length.toLocaleString("en-GB")} homes sold in the selected neighbourhoods: too many to draw. Pick fewer neighbourhoods or narrow the filters to see each house.`;
+    return;
+  }
+  loadAddresses().then(() => {
+    if (housesWanted !== rows.length) return; // a newer update has started
+    renderHouses(rows);
+    const placed = rows.filter(k => llOf(k)).length;
+    note.hidden = !state.hoods.length;
+    note.textContent = `Showing ${placed.toLocaleString("en-GB")} homes sold in the selected neighbourhoods`
+      + (placed < rows.length ? ` (${(rows.length - placed).toLocaleString("en-GB")} without a map position)` : "") + ". Click a house for its details.";
+  });
+}
 function clearHouses() {
   houseLayer.eachLayer(m => m.closePopup()); // close first, so no icon is redrawn mid-removal
   houseLayer.clearLayers(); houseByKey.clear();
@@ -996,6 +1135,85 @@ document.addEventListener("click", e => {
   m.openPopup();
 });
 
+// ---------- neighbourhood search: pick House of Commons Library neighbourhood names (one name covers ~5 LSOAs)
+const HOODS = (() => {
+  const m = new Map();
+  A.forEach((a, i) => { if (!a.hood) return; const k = hoodKey(a); if (!m.has(k)) m.set(k, { key: k, name: a.hood, lad: a.lad, idx: [] }); m.get(k).idx.push(i); });
+  return [...m.values()].sort((x, y) => x.name.localeCompare(y.name));
+})();
+const HOOD_BY_KEY = new Map(HOODS.map(h => [h.key, h]));
+const hoodNorm = t => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+HOODS.forEach(h => h.search = hoodNorm(h.name + " " + h.lad));
+// Results are a tick list: ticking keeps the list open (with the search text) so several can be picked;
+// already-picked neighbourhoods show ticked and can be unticked here too.
+const HOOD_MAX = 40;
+let hoodActive = -1, hoodMatches = [], hoodTotal = 0;
+const hoodRows = () => (hoodMatches.length > 1 ? 1 : 0) + hoodMatches.length; // row 0 = "select all" when 2+ results
+function hoodSuggest(q, keepActive) {
+  const t = hoodNorm(q), list = $("hood-list");
+  const all = !t ? [] : HOODS.filter(h => t.split(" ").every(w => h.search.includes(w)))
+    .sort((a, b) => (b.search.startsWith(t) - a.search.startsWith(t)) || a.name.localeCompare(b.name));
+  hoodTotal = all.length; hoodMatches = all.slice(0, HOOD_MAX);
+  if (!keepActive) hoodActive = hoodRows() ? 0 : -1;
+  const picked = new Set(state.hoods), allOn = hoodMatches.length && hoodMatches.every(h => picked.has(h.key));
+  const rows = [];
+  if (hoodMatches.length > 1) rows.push(`<li role="option" id="hood-opt-0" data-all="1" aria-selected="${allOn}" class="${hoodActive === 0 ? "active" : ""} all">
+    <span class="cb" aria-hidden="true"></span><b>${allOn ? "Untick" : "Select"} all ${hoodMatches.length} results</b></li>`);
+  const off = rows.length;
+  hoodMatches.forEach((h, k) => rows.push(`<li role="option" id="hood-opt-${k + off}" data-k="${k}" aria-selected="${picked.has(h.key)}" class="${hoodActive === k + off ? "active" : ""}">
+    <span class="cb" aria-hidden="true"></span><span>${esc(h.name)} <small>· ${esc(h.lad)} · ${h.idx.length} area${h.idx.length > 1 ? "s" : ""}</small></span></li>`));
+  list.innerHTML = rows.join("")
+    + (hoodTotal > HOOD_MAX ? `<li aria-disabled="true" class="info"><small>Showing ${HOOD_MAX} of ${hoodTotal}: type more to narrow down</small></li>` : "")
+    + (!hoodMatches.length && t ? `<li aria-disabled="true" class="info"><small>No neighbourhood matches "${esc(q)}"</small></li>` : "")
+    + (hoodMatches.length ? `<li aria-disabled="true" class="info foot"><small>${picked.size ? `${picked.size} picked` : "Tick one or more"}</small><button type="button" class="link" data-hood-done>Done</button></li>` : "");
+  list.hidden = !t;
+  $("hood-input").setAttribute("aria-expanded", !list.hidden);
+  $("hood-input").setAttribute("aria-activedescendant", hoodActive >= 0 ? `hood-opt-${hoodActive}` : "");
+  list.querySelector("li.active")?.scrollIntoView({ block: "nearest" });
+}
+function hoodToggle(row) {  // row index in the list (0 = "select all" when shown)
+  const off = hoodMatches.length > 1 ? 1 : 0;
+  if (off && row === 0) {
+    const keys = hoodMatches.map(h => h.key), allOn = keys.every(k => state.hoods.includes(k));
+    state.hoods = allOn ? state.hoods.filter(k => !keys.includes(k)) : [...new Set(state.hoods.concat(keys))];
+  } else {
+    const h = hoodMatches[row - off]; if (!h) return;
+    state.hoods = state.hoods.includes(h.key) ? state.hoods.filter(k => k !== h.key) : state.hoods.concat(h.key);
+  }
+  save(); render();
+  hoodSuggest($("hood-input").value, true);   // keep the list open, same text, same highlighted row
+}
+const hoodClose = () => { $("hood-input").value = ""; hoodSuggest(""); };
+function renderHoodChips() {
+  $("hood-chips").innerHTML = state.hoods.map(k => { const h = HOOD_BY_KEY.get(k); return h ? `<span class="chip">${esc(h.name)} <small class="note">${esc(h.lad)}</small><button type="button" data-hood-del="${esc(k)}" aria-label="Remove ${esc(h.name)}">×</button></span>` : ""; }).join("")
+    + (state.hoods.length > 1 ? `<button type="button" class="link" data-hood-clear>Clear all</button>` : "");
+}
+$("hood-input").addEventListener("input", e => hoodSuggest(e.target.value));
+$("hood-input").addEventListener("keydown", e => {
+  const n = hoodRows();
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault(); if (!n) return;
+    hoodActive = (hoodActive + (e.key === "ArrowDown" ? 1 : -1) + n) % n;
+    hoodSuggest($("hood-input").value, true);
+  } else if (e.key === "Enter" || (e.key === " " && hoodActive >= 0 && !$("hood-list").hidden)) {
+    e.preventDefault(); if (hoodActive >= 0) hoodToggle(hoodActive);
+  } else if (e.key === "Escape") hoodClose();
+});
+$("hood-list").addEventListener("mousedown", e => {
+  e.preventDefault(); // keep focus in the search box
+  if (e.target.closest("[data-hood-done]")) return hoodClose();
+  const li = e.target.closest("li[data-k], li[data-all]"); if (!li) return;
+  hoodActive = li.dataset.all ? 0 : +li.dataset.k + (hoodMatches.length > 1 ? 1 : 0);
+  hoodToggle(hoodActive);
+});
+$("hood-input").addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== $("hood-input")) { $("hood-list").hidden = true; $("hood-input").setAttribute("aria-expanded", false); } }, 150));
+$("hood-input").addEventListener("focus", e => { if (e.target.value) hoodSuggest(e.target.value); });
+document.addEventListener("click", e => {
+  const d = e.target.closest("[data-hood-del]"), c = e.target.closest("[data-hood-clear]");
+  if (d) { state.hoods = state.hoods.filter(k => k !== d.dataset.hoodDel); save(); render(); }
+  if (c) { state.hoods = []; save(); render(); }
+});
+
 // ---------- map icons: white glyphs on a coloured badge (24 x 24 viewBox)
 const GLYPH = {
   // state school: building with a flag
@@ -1020,6 +1238,41 @@ function badgeIcon(g, color, size, round) {
     html: `<span style="background:${color};border-radius:${round ? "50%" : Math.round(size / 4) + "px"}">${glyphSvg(g, color)}</span>` });
 }
 const legendIcon = (g, color, round) => `<span class="lg-ic" style="background:${color};${round ? "border-radius:50%" : ""}">${glyphSvg(g, color)}</span>`;
+
+// ---------- what's nearby (for school and stop popups)
+const R_EARTH = 6371000;
+function distM(la1, lo1, la2, lo2) { // equirectangular: plenty accurate at these distances
+  const x = (lo2 - lo1) * Math.PI / 180 * Math.cos((la1 + la2) * Math.PI / 360), y = (la2 - la1) * Math.PI / 180;
+  return Math.hypot(x, y) * R_EARTH;
+}
+// Homes sold (all sales in the data, any filter) within r metres. Needs addresses.js (coordinates).
+function salesNear(lat, lon, r) {
+  const ll = window.GM_LL; if (!ll) return null;
+  const prices = [], ppm = [];
+  for (let k = 0; k < N; k++) {
+    if (!ll.lat[k] || Math.abs(ll.lat[k] / 1e5 - lat) > r / 111000) continue;
+    if (distM(lat, lon, ll.lat[k] / 1e5, ll.lon[k] / 1e5) > r) continue;
+    prices.push(S.p[k]); if (S.f[k] > 0) ppm.push(S.p[k] / S.f[k]);
+  }
+  return { n: prices.length, median: median(prices), ppm: median(ppm) };
+}
+function nearestStops(lat, lon, mode, n) {
+  const out = [];
+  ST.m.forEach((m, j) => { if (m === mode) out.push([j, distM(lat, lon, ST.lat[j], ST.lon[j])]); });
+  return out.sort((a, b) => a[1] - b[1]).slice(0, n);
+}
+function nearestSchools(lat, lon, n, maxM) {
+  return SC.map((s, j) => [j, distM(lat, lon, s.lat, s.lon)]).filter(x => x[1] <= maxM).sort((a, b) => a[1] - b[1]).slice(0, n);
+}
+const nearSalesHtml = (lat, lon, r) => `<div class="near" data-near="${lat},${lon},${r}"><h4>Homes sold within ${km(r)} since ${fmtDate(0).slice(-4)}</h4><span class="note">Loading…</span></div>`;
+// fill every "homes sold nearby" block in a container once coordinates are loaded
+function fillNear(root) {
+  const blocks = [...root.querySelectorAll("[data-near]")]; if (!blocks.length) return;
+  loadAddresses().then(() => blocks.forEach(b => {
+    const [lat, lon, r] = b.dataset.near.split(",").map(Number), x = salesNear(lat, lon, r);
+    b.querySelector(".note").outerHTML = x && x.n ? `<div><b>${x.n.toLocaleString("en-GB")}</b> sales · median <b>${gbp(x.median)}</b>${x.ppm ? ` · <b>${gbpN(x.ppm)}</b>/m²` : ""}</div>` : `<span class="note">None in the data.</span>`;
+  }));
+}
 
 // ---------- schools
 const SC = window.GM_SCHOOLS || [];
@@ -1069,6 +1322,21 @@ function pupilsHtml(s) {
   }
   return `<div style="margin-top:6px;font-size:12px">${facts}</div>${eth}`;
 }
+function schoolDetailsHtml(s) {
+  const rows = [
+    ["Head", [s.headteacher, s.headRole && s.headRole !== "Headteacher" ? `(${s.headRole})` : ""].filter(Boolean).join(" ")],
+    ["Address", s.addr],
+    ["Phone", s.phone ? `<a href="tel:${esc(s.phone.replace(/\s/g, ""))}">${esc(s.phone)}</a>` : ""],
+    ["Admissions", s.admissions && s.admissions !== "Not applicable" ? s.admissions : ""],
+    ["Nursery", s.nursery === "Has Nursery Classes" ? "Yes" : s.nursery === "No Nursery Classes" ? "No" : ""],
+    ["Sixth form", s.sixth === "Has a sixth form" ? "Yes" : s.sixth === "Does not have a sixth form" ? "No" : ""],
+    ["Trust", s.trust],
+  ].filter(r => r[1]);
+  const st = [...nearestStops(s.lat, s.lon, "r", 1), ...nearestStops(s.lat, s.lon, "t", 1)].filter(x => x[1] <= 3000)
+    .map(([j, d]) => `${esc(ST.name[j])} (${ST.m[j] === "r" ? "train" : "tram"}, ${km(d)})`);
+  if (st.length) rows.push(["Nearest station", st.join(" · ")]);
+  return rows.length ? `<div class="dl">${rows.map(([k, v]) => `<span>${k}</span><span>${k === "Phone" || k === "Nearest station" ? v : esc(v)}</span>`).join("")}</div>` : "";
+}
 function schoolPopup(s) {
   const facts = [PHASE[s.phase], s.ages && `ages ${s.ages}`, s.gender && `${s.gender} only`, s.faith].filter(Boolean).map(esc).join(" · ");
   const links = [
@@ -1083,6 +1351,8 @@ function schoolPopup(s) {
     ${s.grades.length ? `<table>${s.grades.map(([k, v]) => `<tr><td>${esc(k)}</td><td><b>${esc(v)}</b></td></tr>`).join("")}</table>` : ""}
     ${s.later ? `<div class="note">Later ungraded visit (${fmtISO(s.later[0])}): ${esc(s.later[1])}</div>` : ""}
     ${pupilsHtml(s)}
+    ${schoolDetailsHtml(s)}
+    ${nearSalesHtml(s.lat, s.lon, 1000)}
     <div style="margin-top:6px">${links}</div>`;
 }
 // Schools filter: within "Level" and within "Funding", nothing ticked means all; nothing ticked at all hides schools.
@@ -1126,11 +1396,43 @@ const BUS_MIN_ZOOM = 13; // 20,000 bus stops: only drawn when zoomed in, and onl
 map.createPane("stops").style.zIndex = 440;
 const stopLayers = { r: L.layerGroup(), t: L.layerGroup(), b: L.layerGroup() };
 const stopSize = (m, z) => m === "b" ? (z >= 16 ? 21 : 18) : z < 11 ? 14 : z < 13 ? 18 : 22;
+function stopPopup(j) {
+  const m = ST.m[j], lat = ST.lat[j], lon = ST.lon[j];
+  const other = (m === "b" ? [] : nearestStops(lat, lon, "b", 50).filter(x => x[1] <= 400));
+  const sch = nearestSchools(lat, lon, 4, 1000);
+  const links = [
+    `<a href="https://bustimes.org/stops/${encodeURIComponent(ST.atco[j])}" target="_blank" rel="noopener">Departures and routes ↗</a>`,
+    `<a href="https://www.google.com/maps/search/?api=1&query=${lat},${lon}" target="_blank" rel="noopener">Google Maps ↗</a>`,
+    `<a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lon}" target="_blank" rel="noopener">Street View ↗</a>`,
+  ].join(" · ");
+  return `<b>${esc(ST.name[j])}</b><div class="note">${MODE[m].label} · stop code ${esc(ST.atco[j])}</div>
+    ${m !== "b" && other.length ? `<div class="dl"><span>Bus stops within 400 m</span><span>${other.length}</span></div>` : ""}
+    ${sch.length ? `<div class="near"><h4>Schools within 1 km</h4>${sch.map(([k, d]) => `<div>${gradeHtml(SC[k]).replace(/<\/i>.*<\/span>$/, "</i></span>")} <a href="#" data-school="${k}">${esc(SC[k].name)}</a> <span class="note">${PHASE[SC[k].phase]}, ${km(d)}</span></div>`).join("")}</div>` : ""}
+    ${m === "r" ? `<div class="near"><h4>Lines</h4><span class="note">National Rail doesn't publish open timetables: use "Departures and routes" below.</span></div>`
+      : `<div class="near" data-lines="${esc(ST.atco[j])}"><h4>Lines</h4><span class="note">Loading…</span></div>`}
+    ${nearSalesHtml(lat, lon, 500)}
+    <div style="margin-top:6px">${links}</div>`;
+}
+// Lines serving a stop, from site/lines.js (loaded the first time a stop is opened)
+const METROLINK = { "Blue Line": "#0b72b9", "Green Line": "#4caf50", "Red Line": "#e2231a", "Purple Line": "#7b3f98",
+  "Yellow Line": "#f7c900", "Pink Line": "#e84b9e", "Navy Line": "#1f2d5c", "Grey Line": "#7f7f7f" };
+let linesLoading = null;
+function fillLines(root) {
+  const blocks = [...root.querySelectorAll("[data-lines]")]; if (!blocks.length) return;
+  (window.GM_LINES ? Promise.resolve() : (linesLoading ||= loadScript("lines.js"))).then(() => blocks.forEach(b => {
+    const ls = (window.GM_LINES || {})[b.dataset.lines] || [];
+    b.querySelector(".note").outerHTML = ls.length ? `<div class="lines">${ls.map(([line, towards, op, few]) =>
+      `<div class="line-row"><span class="line-chip" style="${METROLINK[line] ? `background:${METROLINK[line]};color:${line === "Yellow Line" ? "#0b0b0b" : "#fff"};border-color:transparent` : ""}">${esc(line.replace(" Line", ""))}</span>
+        <span>${towards ? `to ${esc(towards)}` : ""}<span class="note">${op ? ` · ${esc(op)}` : ""}${few ? " · few journeys" : ""}</span></span></div>`).join("")}</div>
+      <div class="note" style="margin-top:3px">From the published timetables (Bus Open Data Service, TfGM). Check departures before travelling.</div>`
+      : `<span class="note">No lines found in the published timetables.</span>`;
+  })).catch(() => { b.querySelector(".note").textContent = "Couldn't load the lines."; });
+}
 function makeStop(j) {
   const m = ST.m[j], M = MODE[m], z = map.getZoom();
   const mk = L.marker([ST.lat[j], ST.lon[j]], { pane: "stops", icon: badgeIcon(M.glyph, M.color, stopSize(m, z), m === "b"), keyboard: false });
   mk.bindTooltip(`<b>${esc(ST.name[j])}</b><div class="note">${M.label}</div>`, { direction: "top", offset: [0, -8] });
-  mk.on("click", () => { if (compact()) showSheet(`<b>${esc(ST.name[j])}</b><div class="note">${M.label}</div>`); });
+  mk.bindPopup(() => stopPopup(j), { maxWidth: 300, minWidth: 240 });
   return mk;
 }
 // Train and tram stops (about 400) are always in their layers; bus stops are added for the visible area only.
@@ -1211,8 +1513,32 @@ document.addEventListener("click", e => {
   map.setView([ST.lat[j], ST.lon[j]], Math.max(map.getZoom(), 14));
 });
 
+// ---------- neighbourhood names on the map when zoomed in (one label per neighbourhood, at the middle of its areas)
+const LABEL_MIN_ZOOM = 13;
+map.createPane("labels").style.zIndex = 460; // above stops and schools; never catches clicks
+map.getPane("labels").style.pointerEvents = "none";
+const hoodCentre = new Map();
+geoLayer.eachLayer(l => { const a = A[l._i]; if (!a.hood) return; const c = l.getBounds().getCenter(), k = hoodKey(a);
+  const v = hoodCentre.get(k) || { lat: 0, lng: 0, n: 0, name: a.hood }; v.lat += c.lat; v.lng += c.lng; v.n++; hoodCentre.set(k, v); });
+const labelLayer = L.layerGroup().addTo(map);
+const labelMarkers = new Map();
+function renderLabels() {
+  const show = map.getZoom() >= LABEL_MIN_ZOOM, b = map.getBounds().pad(0.2), keep = new Set();
+  if (show) for (const [k, v] of hoodCentre) {
+    const ll = [v.lat / v.n, v.lng / v.n]; if (!b.contains(ll)) continue;
+    keep.add(k);
+    if (!labelMarkers.has(k)) { const m = L.marker(ll, { pane: "labels", interactive: false, keyboard: false,
+      icon: L.divIcon({ className: "hood-label", iconSize: [0, 0], html: `<span>${esc(v.name)}</span>` }) }); labelMarkers.set(k, m); labelLayer.addLayer(m); }
+  }
+  for (const [k, m] of labelMarkers) if (!keep.has(k)) { labelLayer.removeLayer(m); labelMarkers.delete(k); }
+}
+map.on("moveend zoomend", renderLabels);
+
 // bottom sheet wiring: Leaflet popups (houses, schools) are hidden on phones and shown in the sheet instead
-map.on("popupopen", e => { if (compact()) showSheet(e.popup.getElement().querySelector(".leaflet-popup-content").innerHTML); });
+map.on("popupopen", e => {
+  const content = e.popup.getElement().querySelector(".leaflet-popup-content");
+  if (compact()) { showSheet(content.innerHTML); fillNear($("sheet-body")); fillLines($("sheet-body")); } else { fillNear(content); fillLines(content); }
+});
 map.on("popupclose", () => { if (compact()) hideSheet(); });
 $("sheet-close").addEventListener("click", () => { map.closePopup(); hideSheet(); });
 document.addEventListener("click", e => {
@@ -1223,7 +1549,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("sheet"
 
 // one-line summaries on the two filter sections (useful when they are folded on phones)
 function updateSummaries() {
-  const f = [F.lad.label(), state.type.length ? F.type.label() : "", state.tenure.length === 1 ? F.tenure.label() : "",
+  const f = [state.hoods.length ? (state.hoods.length === 1 ? state.hoods[0].split("|")[0] : state.hoods.length + " neighbourhoods") : "", F.lad.label(), state.type.length ? F.type.label() : "", state.tenure.length === 1 ? F.tenure.label() : "",
     state.built.length ? "built " + F.built.label() : "", state.priceMin || state.priceMax ? priceLabel() : "", F.period.label()];
   $("sum-filters").textContent = f.filter(Boolean).join(" · ");
   const sel = $("f-metric"), metric = sel.options[sel.selectedIndex].text.replace(/^\s*↳\s*/, "").replace(/\s*\(.*\)$/, "");
@@ -1246,9 +1572,9 @@ function render() {
     breaks.push(v);
   }
   geoLayer.eachLayer(styleLayer);
-  const ladKey = state.lad.slice().sort().join("|");
+  const ladKey = state.lad.slice().sort().join("|") + "#" + state.hoods.slice().sort().join("|");
   if (ladKey !== lastLad) { lastLad = ladKey; fitScope(); }
-  renderLegend(); renderSchools(); renderStops(); renderNoise(); updateSummaries(); renderTiles(); renderBars(); renderScatter(); renderArea();
+  renderLabels(); renderLegend(); renderSchools(); renderStops(); renderNoise(); updateSummaries(); renderHoodChips(); renderTrend(); renderTiles(); renderBars(); renderScatter(); renderArea();
 }
 render();
 })();

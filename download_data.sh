@@ -70,6 +70,12 @@ for a in 180 060 061 068 069 910 940; do
   curl -sSf -o "data/raw/naptan/naptan_$a.csv" "https://naptan.api.dft.gov.uk/v1/access-nodes?dataFormat=csv&atcoAreaCodes=$a"
 done
 
+# Bus and tram timetables (GTFS) for the lines serving each stop: DfT Bus Open Data Service (North West,
+# ~180 MB) and Transport for Greater Manchester (~75 MB, includes Metrolink). Updated weekly.
+mkdir -p data/raw/gtfs
+curl -sSfL -o data/raw/gtfs/bods_north_west.zip "https://data.bus-data.dft.gov.uk/timetable/download/gtfs-file/north_west/"
+curl -sSfL -o data/raw/gtfs/tfgm.zip "https://odata.tfgm.com/opendata/downloads/TfGMgtfsnew.zip"
+
 # ONS LSOA 2021 boundaries (super generalised), covered authorities only
 mkdir -p data/raw/boundaries
 U="https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/LSOA_2021_EW_BSC_V4_RUC/FeatureServer/0/query"
