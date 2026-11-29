@@ -129,13 +129,21 @@ th { color: var(--ink-2); font-weight: 600; }
 .line-chip { display: inline-block; min-width: 34px; text-align: center; font-weight: 700; font-size: 11px; padding: 1px 5px;
   border-radius: 4px; border: 1px solid var(--border); background: var(--hover); color: var(--ink); }
 .hood-search { position: relative; }
+.hood-field { position: relative; } /* the results list hangs from the box, so chips appearing below don't move it */
 .hood-search input { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
   padding: 6px 10px; width: 100%; min-width: 220px; }
 .hood-search input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .hood-list { position: absolute; z-index: 1600; top: calc(100% + 4px); left: 0; right: 0; min-width: 260px; max-height: 300px; overflow: auto;
   background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: 4px; margin: 0; list-style: none; }
-.hood-list li { padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 13px; color: var(--ink); }
-.hood-list li[aria-selected="true"], .hood-list li:hover { background: var(--hover); }
+.hood-list li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 13px; color: var(--ink); }
+.hood-list li.active, .hood-list li:not(.info):hover { background: var(--hover); }
+.hood-list li.info { cursor: default; color: var(--muted); }
+.hood-list li.foot { justify-content: space-between; border-top: 1px solid var(--grid); margin-top: 4px; position: sticky; bottom: -4px; background: var(--surface); }
+.hood-list li.all { border-bottom: 1px solid var(--grid); margin-bottom: 2px; }
+.hood-list .cb { flex: none; width: 15px; height: 15px; border: 1.5px solid var(--ink-2); border-radius: 3px; background: var(--surface); position: relative; }
+.hood-list li[aria-selected="true"] .cb { background: var(--accent); border-color: var(--accent); }
+.hood-list li[aria-selected="true"] .cb::after { content: ""; position: absolute; left: 4px; top: 1px; width: 4px; height: 8px;
+  border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .hood-list li small { color: var(--muted); }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink); background: var(--hover);
@@ -255,9 +263,11 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
       <div class="filters">
     <div class="lbl wide"><label id="l-hood" for="hood-input">Neighbourhood</label>
       <div class="hood-search">
-        <input id="hood-input" type="search" placeholder="Type a neighbourhood, e.g. Chorlton, Didsbury" autocomplete="off"
-          role="combobox" aria-expanded="false" aria-controls="hood-list" aria-autocomplete="list">
-        <ul id="hood-list" class="hood-list" role="listbox" hidden></ul>
+        <div class="hood-field">
+          <input id="hood-input" type="search" placeholder="Type a neighbourhood, e.g. Chorlton, Didsbury" autocomplete="off"
+            role="combobox" aria-expanded="false" aria-controls="hood-list" aria-autocomplete="list">
+          <ul id="hood-list" class="hood-list" role="listbox" aria-multiselectable="true" aria-label="Matching neighbourhoods" hidden></ul>
+        </div>
         <div class="chips" id="hood-chips"></div>
       </div>
     </div>
@@ -1107,39 +1117,70 @@ const HOODS = (() => {
 const HOOD_BY_KEY = new Map(HOODS.map(h => [h.key, h]));
 const hoodNorm = t => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
 HOODS.forEach(h => h.search = hoodNorm(h.name + " " + h.lad));
-let hoodActive = -1, hoodMatches = [];
-function hoodSuggest(q) {
+// Results are a tick list: ticking keeps the list open (with the search text) so several can be picked;
+// already-picked neighbourhoods show ticked and can be unticked here too.
+const HOOD_MAX = 40;
+let hoodActive = -1, hoodMatches = [], hoodTotal = 0;
+const hoodRows = () => (hoodMatches.length > 1 ? 1 : 0) + hoodMatches.length; // row 0 = "select all" when 2+ results
+function hoodSuggest(q, keepActive) {
   const t = hoodNorm(q), list = $("hood-list");
-  hoodMatches = !t ? [] : HOODS.filter(h => !state.hoods.includes(h.key) && t.split(" ").every(w => h.search.includes(w)))
-    .sort((a, b) => (b.search.startsWith(t) - a.search.startsWith(t)) || a.name.localeCompare(b.name)).slice(0, 12);
-  hoodActive = hoodMatches.length ? 0 : -1;
-  list.innerHTML = hoodMatches.map((h, k) => `<li role="option" id="hood-opt-${k}" data-k="${k}" aria-selected="${k === hoodActive}">${esc(h.name)} <small>· ${esc(h.lad)} · ${h.idx.length} area${h.idx.length > 1 ? "s" : ""}</small></li>`).join("")
-    || (t ? `<li aria-disabled="true"><small>No neighbourhood matches "${esc(q)}"</small></li>` : "");
+  const all = !t ? [] : HOODS.filter(h => t.split(" ").every(w => h.search.includes(w)))
+    .sort((a, b) => (b.search.startsWith(t) - a.search.startsWith(t)) || a.name.localeCompare(b.name));
+  hoodTotal = all.length; hoodMatches = all.slice(0, HOOD_MAX);
+  if (!keepActive) hoodActive = hoodRows() ? 0 : -1;
+  const picked = new Set(state.hoods), allOn = hoodMatches.length && hoodMatches.every(h => picked.has(h.key));
+  const rows = [];
+  if (hoodMatches.length > 1) rows.push(`<li role="option" id="hood-opt-0" data-all="1" aria-selected="${allOn}" class="${hoodActive === 0 ? "active" : ""} all">
+    <span class="cb" aria-hidden="true"></span><b>${allOn ? "Untick" : "Select"} all ${hoodMatches.length} results</b></li>`);
+  const off = rows.length;
+  hoodMatches.forEach((h, k) => rows.push(`<li role="option" id="hood-opt-${k + off}" data-k="${k}" aria-selected="${picked.has(h.key)}" class="${hoodActive === k + off ? "active" : ""}">
+    <span class="cb" aria-hidden="true"></span><span>${esc(h.name)} <small>· ${esc(h.lad)} · ${h.idx.length} area${h.idx.length > 1 ? "s" : ""}</small></span></li>`));
+  list.innerHTML = rows.join("")
+    + (hoodTotal > HOOD_MAX ? `<li aria-disabled="true" class="info"><small>Showing ${HOOD_MAX} of ${hoodTotal}: type more to narrow down</small></li>` : "")
+    + (!hoodMatches.length && t ? `<li aria-disabled="true" class="info"><small>No neighbourhood matches "${esc(q)}"</small></li>` : "")
+    + (hoodMatches.length ? `<li aria-disabled="true" class="info foot"><small>${picked.size ? `${picked.size} picked` : "Tick one or more"}</small><button type="button" class="link" data-hood-done>Done</button></li>` : "");
   list.hidden = !t;
   $("hood-input").setAttribute("aria-expanded", !list.hidden);
   $("hood-input").setAttribute("aria-activedescendant", hoodActive >= 0 ? `hood-opt-${hoodActive}` : "");
+  list.querySelector("li.active")?.scrollIntoView({ block: "nearest" });
 }
-function hoodPick(k) {
-  const h = hoodMatches[k]; if (!h) return;
-  state.hoods = state.hoods.concat(h.key); save();
-  $("hood-input").value = ""; hoodSuggest(""); render();
+function hoodToggle(row) {  // row index in the list (0 = "select all" when shown)
+  const off = hoodMatches.length > 1 ? 1 : 0;
+  if (off && row === 0) {
+    const keys = hoodMatches.map(h => h.key), allOn = keys.every(k => state.hoods.includes(k));
+    state.hoods = allOn ? state.hoods.filter(k => !keys.includes(k)) : [...new Set(state.hoods.concat(keys))];
+  } else {
+    const h = hoodMatches[row - off]; if (!h) return;
+    state.hoods = state.hoods.includes(h.key) ? state.hoods.filter(k => k !== h.key) : state.hoods.concat(h.key);
+  }
+  save(); render();
+  hoodSuggest($("hood-input").value, true);   // keep the list open, same text, same highlighted row
 }
+const hoodClose = () => { $("hood-input").value = ""; hoodSuggest(""); };
 function renderHoodChips() {
   $("hood-chips").innerHTML = state.hoods.map(k => { const h = HOOD_BY_KEY.get(k); return h ? `<span class="chip">${esc(h.name)} <small class="note">${esc(h.lad)}</small><button type="button" data-hood-del="${esc(k)}" aria-label="Remove ${esc(h.name)}">×</button></span>` : ""; }).join("")
     + (state.hoods.length > 1 ? `<button type="button" class="link" data-hood-clear>Clear all</button>` : "");
 }
 $("hood-input").addEventListener("input", e => hoodSuggest(e.target.value));
 $("hood-input").addEventListener("keydown", e => {
+  const n = hoodRows();
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-    e.preventDefault(); if (!hoodMatches.length) return;
-    hoodActive = (hoodActive + (e.key === "ArrowDown" ? 1 : -1) + hoodMatches.length) % hoodMatches.length;
-    $("hood-list").querySelectorAll("li").forEach((li, k) => li.setAttribute("aria-selected", k === hoodActive));
-    $("hood-input").setAttribute("aria-activedescendant", `hood-opt-${hoodActive}`);
-  } else if (e.key === "Enter") { e.preventDefault(); hoodPick(hoodActive); }
-  else if (e.key === "Escape") { $("hood-input").value = ""; hoodSuggest(""); }
+    e.preventDefault(); if (!n) return;
+    hoodActive = (hoodActive + (e.key === "ArrowDown" ? 1 : -1) + n) % n;
+    hoodSuggest($("hood-input").value, true);
+  } else if (e.key === "Enter" || (e.key === " " && hoodActive >= 0 && !$("hood-list").hidden)) {
+    e.preventDefault(); if (hoodActive >= 0) hoodToggle(hoodActive);
+  } else if (e.key === "Escape") hoodClose();
 });
-$("hood-list").addEventListener("mousedown", e => { const li = e.target.closest("li[data-k]"); if (li) { e.preventDefault(); hoodPick(+li.dataset.k); } });
-$("hood-input").addEventListener("blur", () => setTimeout(() => { $("hood-list").hidden = true; $("hood-input").setAttribute("aria-expanded", false); }, 150));
+$("hood-list").addEventListener("mousedown", e => {
+  e.preventDefault(); // keep focus in the search box
+  if (e.target.closest("[data-hood-done]")) return hoodClose();
+  const li = e.target.closest("li[data-k], li[data-all]"); if (!li) return;
+  hoodActive = li.dataset.all ? 0 : +li.dataset.k + (hoodMatches.length > 1 ? 1 : 0);
+  hoodToggle(hoodActive);
+});
+$("hood-input").addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== $("hood-input")) { $("hood-list").hidden = true; $("hood-input").setAttribute("aria-expanded", false); } }, 150));
+$("hood-input").addEventListener("focus", e => { if (e.target.value) hoodSuggest(e.target.value); });
 document.addEventListener("click", e => {
   const d = e.target.closest("[data-hood-del]"), c = e.target.closest("[data-hood-clear]");
   if (d) { state.hoods = state.hoods.filter(k => k !== d.dataset.hoodDel); save(); render(); }
