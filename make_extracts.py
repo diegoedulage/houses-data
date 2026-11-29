@@ -107,24 +107,25 @@ def step_ppd(years=None):
     return True
 
 
-def analysed_sales():
-    """Sales the site analyses (from SALES_FROM, category A), from the extracts."""
+def analysed_sales(since=SALES_FROM):
+    """Standard (category A) sales from the extracts, from year `since` (default: the analysed period)."""
     years = sorted(int(p.stem[3:]) for p in (EXT / "ppd").glob("pp-*.parquet"))
-    df = pd.concat([pd.read_parquet(EXT / "ppd" / f"pp-{y}.parquet") for y in years if y >= SALES_FROM])
+    df = pd.concat([pd.read_parquet(EXT / "ppd" / f"pp-{y}.parquet") for y in years if y >= since])
     return df[df.category == "A"]
 
 
 def step_epc():
-    """Match each analysed sale to its EPC and keep only the matched facts.
+    """Match every standard sale since 1995 to its EPC and keep only the matched facts.
 
     A sale matches a certificate with the same postcode whose address has the same house/flat
     numbers (or, for a named house, contains the name). Of several matches, the latest lodged on
-    or before the sale wins, else the first after. Input: data/raw/epc/epc_covered.* (from
+    or before the sale wins, else the first after (EPCs start in 2008, so older sales take the
+    home's first certificate: floor area rarely changes). Input: data/raw/epc/epc_covered.* (from
     extract_epc.py); EPC addresses stay in data/raw and are never written to the extracts."""
     src = next((p for p in [RAW / "epc" / "epc_covered.parquet", RAW / "epc" / "epc_covered.csv"] if p.exists()), None)
     if not src:
         return False
-    sales = analysed_sales()
+    sales = analysed_sales(since=0)
     epc = pd.read_parquet(src) if src.suffix == ".parquet" else pd.read_csv(src, dtype=str)
     epc = epc[epc.postcode.isin(set(sales.postcode))].copy()
     epc["full"] = (epc.address1.fillna("") + " " + epc.address2.fillna("") + " " + epc.address3.fillna("")).map(norm)
@@ -153,21 +154,36 @@ def step_epc():
                 if c[2] > sale_day:
                     break
         if best is not None:
-            rows.append((r.id, int(round(best[3])), int(best[4]) if best[4] == best[4] else 0,
+            rows.append((r.id, int(r.date[:4]), int(round(best[3])), int(best[4]) if best[4] == best[4] else 0,
                          RATINGS.index(best[5]) if best[5] in RATINGS else -1, age_band(best[6]),
                          str(best[7]).split(".")[0] if isinstance(best[7], str) else ""))
-    out = pd.DataFrame(rows, columns=["id", "floor_m2", "rooms", "rating", "age_band", "uprn"])
+    out = pd.DataFrame(rows, columns=["id", "year", "floor_m2", "rooms", "rating", "age_band", "uprn"])
     print(f"  EPC matched: {len(out) / len(sales):.0%} of {len(sales):,} sales")
-    write(out, "epc_matches.parquet")
+    # one file per sale year: an update rewrites only the years whose matches changed
+    old = EXT / "epc_matches.parquet"
+    if old.exists():
+        old.unlink()
+    (EXT / "epc_matches").mkdir(exist_ok=True)
+    for y, g in out.groupby("year"):
+        g.drop(columns="year").to_parquet(EXT / "epc_matches" / f"{y}.parquet", compression="zstd", index=False)
+    print(f"  epc_matches/: {out.year.nunique()} yearly files, "
+          f"{sum(f.stat().st_size for f in (EXT / 'epc_matches').glob('*.parquet')) / 1e6:.1f} MB")
     return True
+
+
+def read_epc_matches(columns=None):
+    return pd.concat([pd.read_parquet(f, columns=columns) for f in sorted((EXT / "epc_matches").glob("*.parquet"))],
+                     ignore_index=True)
 
 
 def step_uprn():
     """Coordinates (OS Open UPRN) for the UPRNs of matched sales; new UPRNs are added to the extract."""
     zf = next((RAW / "uprn").glob("osopenuprn*.zip"), None)
-    if not zf or not (EXT / "epc_matches.parquet").exists():
+    if not zf or not (EXT / "epc_matches").exists():
         return False
-    need = set(pd.read_parquet(EXT / "epc_matches.parquet", columns=["uprn"]).uprn) - {""}
+    m = read_epc_matches(columns=["id", "uprn"])
+    m = m[m.id.isin(set(analysed_sales().id))]  # coordinates are only used for the analysed sales
+    need = set(m.uprn) - {""}
     old = pd.read_parquet(EXT / "uprn_coords.parquet") if (EXT / "uprn_coords.parquet").exists() else None
     if old is not None and need <= set(old.UPRN):
         print("  uprn_coords.parquet: already complete")
@@ -193,7 +209,10 @@ def step_schools():
                                 "Easting", "Northing", "NumberOfPupils", "TypeOfEstablishment (name)", "Gender (name)",
                                 "ReligiousCharacter (name)", "StatutoryLowAge", "StatutoryHighAge", "SchoolWebsite",
                                 "InspectorateName (name)", "LA (name)", "LA (code)", "EstablishmentNumber",
-                                "SchoolCapacity"])
+                                "SchoolCapacity", "Street", "Locality", "Town", "Postcode", "TelephoneNum",
+                                "HeadTitle (name)", "HeadFirstName", "HeadLastName", "HeadPreferredJobTitle",
+                                "AdmissionsPolicy (name)", "NurseryProvision (name)", "OfficialSixthForm (name)",
+                                "Trusts (name)"])
     gias = gias[(gias["EstablishmentStatus (name)"] == "Open") & gias.Easting.notna()]
     e, n = gias.Easting.astype(float), gias.Northing.astype(float)
     gias = gias[e.between(x0, x1) & n.between(y0, y1)]

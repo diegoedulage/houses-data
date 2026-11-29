@@ -34,7 +34,7 @@ years that changed.
 | `postcodes.parquet` | Postcode → LSOA / MSOA / council | ONS postcode lookup (May 2026) |
 | `iod2025_domains.parquet` | Deprivation ranks and deciles per LSOA | MHCLG IoD 2025 |
 | `lsoa_2021.geojson`, `msoa_names.csv` | Boundaries, neighbourhood names | ONS, House of Commons Library |
-| `epc_matches.parquet` | Floor area, rooms, rating, build period, UPRN per sale (no EPC addresses) | MHCLG EPC, matched locally |
+| `epc_matches/YYYY.parquet` | Floor area, rooms, rating, build period, UPRN per sale since 1995, one file per sale year (no EPC addresses) | MHCLG EPC, matched locally |
 | `uprn_coords.parquet` | House coordinates for matched UPRNs | OS Open UPRN |
 | `schools/*.parquet` | Schools register, Ofsted outcomes, school census | DfE GIAS, Ofsted, DfE |
 | `naptan.parquet` | Bus, tram and rail stops | DfT NaPTAN |
@@ -83,6 +83,11 @@ uses the certificate's total floor area.
 Sale history: the page analyses sales from 2023 (`SALES_FROM` in `pipeline_common.py`). Older years
 (1995–2022) are only used for each home's price history, shown when a house is clicked: every
 Land Registry sale of the same postcode + flat/house + street, with % change between sales.
+
+Price per m² over time: mean £/m² per area, year (1995 onwards) and property type, for standard
+sales with an EPC floor area (`site/trends.js`, stored as sums and counts so any selection combines
+exactly). Sales before 2008, when EPCs started, use the home's first certificate. Values under
+£300 or over £20,000 per m² are left out.
 
 Road noise: Defra's modelled road-traffic noise (Round 4, 2021, Lden) read from map tiles at each
 home's 10 m square (`fetch_noise.py`). Areas show the share of homes sold at 55 dB or more; the
