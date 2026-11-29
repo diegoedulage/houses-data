@@ -48,7 +48,7 @@ select { font: inherit; color: var(--ink); background: var(--surface); border: 1
 @media (max-width: 900px) { .main { grid-template-columns: 1fr; } }
 .card { padding: 14px; min-width: 0; }
 #map { height: 560px; border-radius: 8px; background: var(--page); }
-@media (max-width: 600px) { #map { height: 420px; } }
+
 .legend { display: flex; align-items: center; gap: 0; margin-top: 8px; flex-wrap: wrap; font-size: 11px; color: var(--ink-2); }
 .legend .sw { display: flex; flex-direction: column; align-items: center; min-width: 38px; flex: 1; }
 .legend .sw i { display: block; height: 10px; width: 100%; border-right: 2px solid var(--surface); }
@@ -120,6 +120,39 @@ th { color: var(--ink-2); font-weight: 600; }
 .pr-presets button { font: inherit; font-size: 11px; color: var(--ink-2); background: var(--page); border: 1px solid var(--border);
   border-radius: 999px; padding: 3px 9px; cursor: pointer; }
 .pr-presets button:hover { color: var(--ink); border-color: var(--accent); }
+.fsecs { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.fsec { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 6px 14px; }
+.fsec > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 10px; padding: 6px 0; min-width: 0; }
+.fsec > summary::-webkit-details-marker { display: none; }
+.fsec > summary::before { content: ""; width: 7px; height: 7px; border-right: 1.5px solid var(--ink-2); border-bottom: 1.5px solid var(--ink-2);
+  transform: rotate(-45deg); flex: none; align-self: center; transition: transform .15s; }
+.fsec[open] > summary::before { transform: rotate(45deg); }
+.fsec-t { font-weight: 600; font-size: 14px; flex: none; }
+.fsec-s { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.fsec .filters { margin: 6px 0 8px; }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3000; max-height: 68vh; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--surface); color: var(--ink); border-radius: 16px 16px 0 0; box-shadow: 0 -8px 28px rgba(0,0,0,.28);
+  padding: 0 16px calc(16px + env(safe-area-inset-bottom)); font-size: 13px; }
+.sheet-bar { position: sticky; top: 0; background: var(--surface); display: flex; justify-content: center; align-items: center; padding: 8px 0 6px; z-index: 1; }
+.sheet-bar .grip { width: 40px; height: 4px; border-radius: 2px; background: var(--axis); }
+.sheet-bar button { position: absolute; right: -6px; top: 2px; font: inherit; font-size: 20px; line-height: 1; color: var(--ink-2);
+  background: none; border: 0; padding: 6px 10px; cursor: pointer; }
+.sheet .house-pop { min-width: 0; }
+.sheet .house-pop .hp-list { max-height: none; }
+.sheet .go { display: block; width: 100%; margin-top: 10px; font: inherit; font-weight: 600; color: #fff; background: var(--accent);
+  border: 0; border-radius: 8px; padding: 9px; cursor: pointer; }
+html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { display: none !important; }
+@media (max-width: 700px) {
+  .wrap { padding-top: 14px; }
+  h1 { font-size: 19px; }
+  .fsec .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .fsec .filters .wide { grid-column: 1 / -1; }
+  .fsec .filters .lbl, .fsec .filters label { min-width: 0; }
+  .ms-btn, .fsec select { min-width: 0; max-width: none; width: 100%; }
+  .tiles { grid-template-columns: 1fr 1fr; }
+  .tile .v { font-size: 20px; }
+  #map { height: 62vh; min-height: 340px; }
+}
 .filters .lbl { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ink-2); }
 .sq { display: block; border: 2px solid #fff; box-sizing: border-box; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
 .tag { font-size: 10px; font-weight: 600; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; color: var(--ink-2); margin-left: 4px; }
@@ -188,7 +221,10 @@ th { color: var(--ink-2); font-weight: 600; }
   <h1>Greater Manchester &amp; Cheshire house prices and deprivation</h1>
   <p class="sub">Every home sold, matched to its neighbourhood (LSOA) and the English Indices of Deprivation 2025. <span id="period-note"></span></p>
 
-  <div class="filters">
+  <div class="fsecs">
+    <details class="fsec" id="sec-filters" open>
+      <summary><span class="fsec-t">Filters</span><span class="fsec-s" id="sum-filters"></span></summary>
+      <div class="filters">
     <div class="lbl"><span id="l-lad">Area</span><div class="ms" id="f-lad"></div></div>
     <div class="lbl"><span id="l-type">Property type</span><div class="ms" id="f-type"></div></div>
     <div class="lbl"><span id="l-tenure">Tenure</span><div class="ms" id="f-tenure"></div></div>
@@ -219,25 +255,38 @@ th { color: var(--ink-2); font-weight: 600; }
       </div>
     </div>
     <div class="lbl"><span id="l-period">Period</span><div class="ms" id="f-period"></div></div>
-    <label>Colour map by
+      </div>
+    </details>
+    <details class="fsec" id="sec-layers" open>
+      <summary><span class="fsec-t">Map layers</span><span class="fsec-s" id="sum-layers"></span></summary>
+      <div class="filters">
+    <label class="wide">Colour map by
       <select id="f-metric">
-        <option value="price">Median sold price</option>
-        <option value="ppm">Median price per m²</option>
-        <option value="size">Median floor area (m²)</option>
-        <option value="transit">Distance to train or tram stop</option>
-        <option value="noisy">Road noise: homes at 55 dB or more</option>
-        <option value="imd">Overall deprivation (IMD)</option>
-        <option value="income">Income deprivation</option>
-        <option value="employment">Employment deprivation</option>
-        <option value="education">Education &amp; skills</option>
-        <option value="health">Health &amp; disability</option>
-        <option value="crime">Crime</option>
-        <option value="housing">Barriers to housing</option>
-        <option value="environment">Living environment</option>
+        <optgroup label="House prices">
+          <option value="price">Median sold price</option>
+          <option value="ppm">Median price per m²</option>
+          <option value="size">Median floor area (m²)</option>
+        </optgroup>
+        <optgroup label="Deprivation (Index of Multiple Deprivation 2025)">
+          <option value="imd">Overall deprivation (IMD)</option>
+          <option value="income">&nbsp;&nbsp;↳ Income (22.5% of IMD)</option>
+          <option value="employment">&nbsp;&nbsp;↳ Employment (22.5%)</option>
+          <option value="education">&nbsp;&nbsp;↳ Education, skills &amp; training (13.5%)</option>
+          <option value="health">&nbsp;&nbsp;↳ Health &amp; disability (13.5%)</option>
+          <option value="crime">&nbsp;&nbsp;↳ Crime (9.3%)</option>
+          <option value="housing">&nbsp;&nbsp;↳ Barriers to housing &amp; services (9.3%)</option>
+          <option value="environment">&nbsp;&nbsp;↳ Living environment (9.3%)</option>
+        </optgroup>
+        <optgroup label="Location">
+          <option value="transit">Distance to train or tram stop</option>
+          <option value="noisy">Road noise: homes at 55 dB or more</option>
+        </optgroup>
       </select></label>
     <div class="lbl"><span id="l-schools">Schools on map</span><div class="ms" id="f-schools"></div></div>
     <div class="lbl"><span id="l-transport">Transport on map</span><div class="ms" id="f-transport"></div></div>
     <div class="lbl"><span id="l-noise">Road noise map</span><div class="ms" id="f-noise"></div></div>
+      </div>
+    </details>
   </div>
 
   <div class="tiles" id="tiles"></div>
@@ -281,6 +330,10 @@ th { color: var(--ink-2); font-weight: 600; }
     Modelled and published figures, provided as is: check important details with official sources.</p>
 </div>
 <div class="tip" id="tip"></div>
+<div class="sheet" id="sheet" hidden role="dialog" aria-label="Details">
+  <div class="sheet-bar"><span class="grip" aria-hidden="true"></span><button type="button" id="sheet-close" aria-label="Close">×</button></div>
+  <div id="sheet-body"></div>
+</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="data.js"></script>
@@ -325,7 +378,13 @@ function MultiSelect(root, { groups, labelledBy, empty, summary, onChange }) {
     btn.textContent = summary ? summary(value, labelOf) : !value.length ? empty : value.length <= 2 ? value.map(labelOf).join(", ") : `${value.length} selected`;
   }
   const set = (v, fire = true) => { value = [...new Set(v)]; paint(); if (fire) onChange(value); };
-  const open = show => { pop.hidden = !show; btn.setAttribute("aria-expanded", show); if (show) boxes[0]?.focus(); };
+  const open = show => {
+    pop.hidden = !show; btn.setAttribute("aria-expanded", show);
+    if (!show) return;
+    pop.style.left = "0"; pop.style.right = "auto"; // flip to the right edge if it would run off the screen
+    if (pop.getBoundingClientRect().right > innerWidth - 8) { pop.style.left = "auto"; pop.style.right = "0"; }
+    boxes[0]?.focus({ preventScroll: true });
+  };
   btn.addEventListener("click", () => open(pop.hidden));
   boxes.forEach(b => b.addEventListener("change", () => set(boxes.filter(x => x.checked).map(x => x.value))));
   root.querySelectorAll("[data-g]").forEach(t => t.addEventListener("click", () => {
@@ -354,6 +413,9 @@ $("period-note").textContent = `Sales from ${fmtDate(0)} to ${fmtDate(last)}.`;
 
 const bandLabel = k => { const b = D.ageBands[k]; return b[0] === "b" ? "Before 1900" : b.replace("-", "–"); };
 const ERAS = [["Pre-war", [0, 1, 2]], ["Post-war", [3, 4, 5, 6]], ["1990s–2000s", [7, 8, 9, 10]], ["Recent", [11, 12]]];
+// Schools filter values: "P"/"S" (level), "State"/"Private" (funding), "g0"-"g5" (Ofsted colour category)
+const schoolFilterParts = v => ({ lv: v.filter(x => x === "P" || x === "S"), fu: v.filter(x => x === "State" || x === "Private"),
+  gr: v.filter(x => /^g\d$/.test(x)).map(x => +x[1]) });
 const DEFAULTS = { lad: [], type: [], tenure: [], built: [], period: ["0"], metric: "price", schools: [], transport: [], bar: "price", priceMin: 0, priceMax: 0, noise: false };
 const state = { ...DEFAULTS, selected: null };
 try {
@@ -400,13 +462,16 @@ const F = {
   schools: MultiSelect($("f-schools"), {
     labelledBy: "l-schools", empty: "Hidden", onChange: changed("schools"),
     groups: [{ label: "Level", options: [{ value: "P", label: "Primary" }, { value: "S", label: "Secondary" }] },
-             { label: "Funding", options: [{ value: "State", label: "State" }, { value: "Private", label: "Private (independent)" }] }],
+             { label: "Funding", options: [{ value: "State", label: "State" }, { value: "Private", label: "Private (independent)" }] },
+             { label: "Ofsted grade", toggle: true, options: [["g1", "Outstanding · Exceptional"], ["g2", "Good · Strong standard"],
+               ["g3", "Expected standard"], ["g4", "Requires improvement · Needs attention"], ["g5", "Inadequate · Urgent improvement"],
+               ["g0", "Not graded / ISI"]].map(([value, label]) => ({ value, label })) }],
     summary: v => {
       if (!v.length) return "Hidden";
-      const lv = v.filter(x => x === "P" || x === "S"), fu = v.filter(x => x.length > 1);
+      const { lv, fu, gr } = schoolFilterParts(v);
       const a = lv.length === 1 ? (lv[0] === "P" ? "Primary" : "Secondary") : "All levels";
       const b = fu.length === 1 ? fu[0] : "state & private";
-      return `${a}, ${b}`;
+      return `${a}, ${b}` + (gr.length && gr.length < 6 ? `, ${gr.length} grade${gr.length > 1 ? "s" : ""}` : "");
     },
   }),
 };
@@ -540,9 +605,22 @@ function aggregate() {
   return per;
 }
 
+// ---------- phones and touch screens ("compact"): no hover, so details open in a bottom sheet
+const COMPACT_Q = matchMedia("(max-width: 700px), (hover: none)");
+const compact = () => COMPACT_Q.matches;
+const applyCompact = () => {
+  document.documentElement.classList.toggle("compact", compact());
+  L.Popup.prototype.options.autoPan = !compact(); // popups are hidden on phones: don't pan the map for them
+};
+applyCompact();
+COMPACT_Q.addEventListener("change", applyCompact);
+if (matchMedia("(max-width: 700px)").matches) document.querySelectorAll(".fsec").forEach(d => d.open = false);
+function showSheet(html) { $("sheet-body").innerHTML = html; $("sheet").hidden = false; $("sheet").scrollTop = 0; }
+function hideSheet() { $("sheet").hidden = true; }
+
 // ---------- tooltip
 const tip = $("tip");
-function showTip(html, ev) { tip.innerHTML = html; tip.style.display = "block";
+function showTip(html, ev) { if (compact()) return; tip.innerHTML = html; tip.style.display = "block";
   const w = tip.offsetWidth, h = tip.offsetHeight; let x = ev.clientX + 14, y = ev.clientY + 14;
   if (x + w > innerWidth - 8) x = ev.clientX - w - 14; if (y + h > innerHeight - 8) y = ev.clientY - h - 14;
   tip.style.left = x + "px"; tip.style.top = y + "px"; }
@@ -735,6 +813,7 @@ function loadAddresses() {
 const DOM_ROWS = [["imd", "Overall (IMD)"], ["income", "Income"], ["employment", "Employment"], ["education", "Education & skills"],
   ["health", "Health & disability"], ["crime", "Crime"], ["housing", "Barriers to housing"], ["environment", "Living environment"]];
 function selectArea(i, pan) {
+  if (compact()) { map.closePopup(); showSheet(`${tipArea(i)}<button type="button" class="go" data-goto="area">Full details, schools &amp; sales ↓</button>`); }
   state.selected = i; geoLayer.eachLayer(l => { styleLayer(l); if (pan && l._i === i) map.fitBounds(l.getBounds(), { maxZoom: 16, padding: [20, 20] }); });
   renderArea(); renderScatter();
 }
@@ -965,8 +1044,9 @@ map.createPane("schools").style.zIndex = 450;
 const schoolLayer = L.layerGroup().addTo(map);
 // State schools: school building; private schools: graduation cap. Badge colour = Ofsted grade;
 // secondary and all-through schools are drawn larger.
+const schoolSize = (s, z) => (s.phase === "P" ? 0 : 4) + (z < 11 ? 10 : z < 13 ? 13 : 18);
 const schoolMarkers = SC.map(s => {
-  const size = s.phase === "P" ? 18 : 22;
+  const size = schoolSize(s, map.getZoom());
   const m = L.marker([s.lat, s.lon], { pane: "schools", icon: badgeIcon(s.sector === "Private" ? "cap" : "school", GRADE[s.cat].color, size), keyboard: false });
   m.bindTooltip(() => `<b>${esc(s.name)}</b>${sectorTag(s)}<div class="note">${PHASE[s.phase]}${s.ages ? ` · ages ${s.ages}` : ""} · ${esc(s.type)}</div>${gradeHtml(s)}${s.date ? ` <span class="note">(${fmtISO(s.date)})</span>` : ""}`, { direction: "top", offset: [0, -size / 2] });
   m.bindPopup(() => schoolPopup(s));
@@ -1007,8 +1087,8 @@ function schoolPopup(s) {
 }
 // Schools filter: within "Level" and within "Funding", nothing ticked means all; nothing ticked at all hides schools.
 function schoolVisible(s) {
-  const v = state.schools, lv = v.filter(x => x === "P" || x === "S"), fu = v.filter(x => x.length > 1);
-  return (!lv.length || lv.some(x => s.phase.includes(x))) && (!fu.length || fu.includes(s.sector));
+  const { lv, fu, gr } = schoolFilterParts(state.schools);
+  return (!lv.length || lv.some(x => s.phase.includes(x))) && (!fu.length || fu.includes(s.sector)) && (!gr.length || gr.includes(s.cat));
 }
 function renderSchools() {
   schoolLayer.clearLayers();
@@ -1050,6 +1130,7 @@ function makeStop(j) {
   const m = ST.m[j], M = MODE[m], z = map.getZoom();
   const mk = L.marker([ST.lat[j], ST.lon[j]], { pane: "stops", icon: badgeIcon(M.glyph, M.color, stopSize(m, z), m === "b"), keyboard: false });
   mk.bindTooltip(`<b>${esc(ST.name[j])}</b><div class="note">${M.label}</div>`, { direction: "top", offset: [0, -8] });
+  mk.on("click", () => { if (compact()) showSheet(`<b>${esc(ST.name[j])}</b><div class="note">${M.label}</div>`); });
   return mk;
 }
 // Train and tram stops (about 400) are always in their layers; bus stops are added for the visible area only.
@@ -1073,6 +1154,7 @@ map.createPane("noise").style.zIndex = 420; // above neighbourhood colours, belo
 map.getPane("noise").style.pointerEvents = "none";
 function renderNoise() {
   const on = !!state.noise;
+  if (typeof updateSummaries === "function" && F.noise) updateSummaries();
   if (on && !map.hasLayer(noiseOverlay)) noiseOverlay.addTo(map);
   if (!on && map.hasLayer(noiseOverlay)) map.removeLayer(noiseOverlay);
   $("nlegend").hidden = !on;
@@ -1100,7 +1182,14 @@ function sizeStops() {
   stopTier = tier;
   for (const m of ["r", "t", "b"]) stopLayers[m].eachLayer(mk => mk.setIcon(badgeIcon(MODE[m].glyph, MODE[m].color, stopSize(m, z), m === "b")));
 }
-map.on("zoomend", () => { sizeStops(); renderStops(); });
+let schoolTier = null;
+function sizeSchools() {
+  const z = map.getZoom(), tier = schoolSize({ phase: "P" }, z);
+  if (tier === schoolTier) return;
+  schoolTier = tier;
+  SC.forEach((s, j) => schoolMarkers[j].setIcon(badgeIcon(s.sector === "Private" ? "cap" : "school", GRADE[s.cat].color, schoolSize(s, z))));
+}
+map.on("zoomend", () => { sizeStops(); sizeSchools(); renderStops(); });
 sizeStops();
 const nearestStation = a => {
   const [rj, rd] = a.tr.r, [tj, td] = a.tr.t;
@@ -1122,6 +1211,26 @@ document.addEventListener("click", e => {
   map.setView([ST.lat[j], ST.lon[j]], Math.max(map.getZoom(), 14));
 });
 
+// bottom sheet wiring: Leaflet popups (houses, schools) are hidden on phones and shown in the sheet instead
+map.on("popupopen", e => { if (compact()) showSheet(e.popup.getElement().querySelector(".leaflet-popup-content").innerHTML); });
+map.on("popupclose", () => { if (compact()) hideSheet(); });
+$("sheet-close").addEventListener("click", () => { map.closePopup(); hideSheet(); });
+document.addEventListener("click", e => {
+  if (!e.target.closest("[data-goto]")) return;
+  hideSheet(); $("area").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("sheet").hidden) { map.closePopup(); hideSheet(); } });
+
+// one-line summaries on the two filter sections (useful when they are folded on phones)
+function updateSummaries() {
+  const f = [F.lad.label(), state.type.length ? F.type.label() : "", state.tenure.length === 1 ? F.tenure.label() : "",
+    state.built.length ? "built " + F.built.label() : "", state.priceMin || state.priceMax ? priceLabel() : "", F.period.label()];
+  $("sum-filters").textContent = f.filter(Boolean).join(" · ");
+  const sel = $("f-metric"), metric = sel.options[sel.selectedIndex].text.replace(/^\s*↳\s*/, "").replace(/\s*\(.*\)$/, "");
+  const l = ["Colour: " + metric, state.schools.length ? "Schools" : "", state.transport.length ? "Transport" : "", state.noise ? "Road noise" : ""];
+  $("sum-layers").textContent = l.filter(Boolean).join(" · ");
+}
+
 // ---------- render
 let lastLad = null;
 function render() {
@@ -1139,7 +1248,7 @@ function render() {
   geoLayer.eachLayer(styleLayer);
   const ladKey = state.lad.slice().sort().join("|");
   if (ladKey !== lastLad) { lastLad = ladKey; fitScope(); }
-  renderLegend(); renderSchools(); renderStops(); renderNoise(); renderTiles(); renderBars(); renderScatter(); renderArea();
+  renderLegend(); renderSchools(); renderStops(); renderNoise(); updateSummaries(); renderTiles(); renderBars(); renderScatter(); renderArea();
 }
 render();
 })();
