@@ -124,6 +124,10 @@ th { color: var(--ink-2); font-weight: 600; }
 .dl span:nth-child(odd) { color: var(--ink-2); }
 .near { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--grid); font-size: 12px; }
 .near h4 { margin: 0 0 3px; font-size: 12px; }
+.lines { display: flex; flex-direction: column; gap: 3px; max-height: 220px; overflow-y: auto; }
+.line-row { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: baseline; }
+.line-chip { display: inline-block; min-width: 34px; text-align: center; font-weight: 700; font-size: 11px; padding: 1px 5px;
+  border-radius: 4px; border: 1px solid var(--border); background: var(--hover); color: var(--ink); }
 .hood-search { position: relative; }
 .hood-search input { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
   padding: 6px 10px; width: 100%; min-width: 220px; }
@@ -151,6 +155,9 @@ th { color: var(--ink-2); font-weight: 600; }
 .fsec-t { font-weight: 600; font-size: 14px; flex: none; }
 .fsec-s { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .fsec .filters { margin: 6px 0 8px; }
+/* the neighbourhood search has a line of its own; the other filters wrap on the lines below */
+#sec-filters .filters > .lbl.wide { flex: 0 0 100%; }
+#sec-filters .hood-search { max-width: 560px; }
 .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3000; max-height: 68vh; overflow-y: auto; overscroll-behavior: contain;
   background: var(--surface); color: var(--ink); border-radius: 16px 16px 0 0; box-shadow: 0 -8px 28px rgba(0,0,0,.28);
   padding: 0 16px calc(16px + env(safe-area-inset-bottom)); font-size: 13px; }
@@ -359,7 +366,7 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
     MHCLG English Indices of Deprivation 2025 · MHCLG Energy Performance of Buildings data (floor area, rooms, rating, build period; no EPC addresses are used on this page) ·
     ONS Postcode to OA (2021) to LSOA lookup and LSOA 2021 boundaries · House of Commons Library MSOA Names · OS Open UPRN ·
     DfE Get Information about Schools · DfE Schools, pupils and their characteristics (January 2026) · Ofsted inspection outcomes (31 August 2026) ·
-    DfT NaPTAN · Defra strategic noise mapping, Round 4 (2021).<br>
+    DfT NaPTAN · DfT Bus Open Data Service timetables · Metrolink lines: © Transport for Greater Manchester, <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database Licence</a> · Defra strategic noise mapping, Round 4 (2021).<br>
     Contains HM Land Registry data © Crown copyright and database right 2026. This data is licensed under the Open Government Licence v3.0.
     Contains OS data © Crown copyright and database right 2026. Contains Royal Mail data © Royal Mail copyright and database right 2026.
     Source: Office for National Statistics licensed under the Open Government Licence v.3.0.
@@ -1333,8 +1340,25 @@ function stopPopup(j) {
   return `<b>${esc(ST.name[j])}</b><div class="note">${MODE[m].label} · stop code ${esc(ST.atco[j])}</div>
     ${m !== "b" && other.length ? `<div class="dl"><span>Bus stops within 400 m</span><span>${other.length}</span></div>` : ""}
     ${sch.length ? `<div class="near"><h4>Schools within 1 km</h4>${sch.map(([k, d]) => `<div>${gradeHtml(SC[k]).replace(/<\/i>.*<\/span>$/, "</i></span>")} <a href="#" data-school="${k}">${esc(SC[k].name)}</a> <span class="note">${PHASE[SC[k].phase]}, ${km(d)}</span></div>`).join("")}</div>` : ""}
+    ${m === "r" ? `<div class="near"><h4>Lines</h4><span class="note">National Rail doesn't publish open timetables: use "Departures and routes" below.</span></div>`
+      : `<div class="near" data-lines="${esc(ST.atco[j])}"><h4>Lines</h4><span class="note">Loading…</span></div>`}
     ${nearSalesHtml(lat, lon, 500)}
     <div style="margin-top:6px">${links}</div>`;
+}
+// Lines serving a stop, from site/lines.js (loaded the first time a stop is opened)
+const METROLINK = { "Blue Line": "#0b72b9", "Green Line": "#4caf50", "Red Line": "#e2231a", "Purple Line": "#7b3f98",
+  "Yellow Line": "#f7c900", "Pink Line": "#e84b9e", "Navy Line": "#1f2d5c", "Grey Line": "#7f7f7f" };
+let linesLoading = null;
+function fillLines(root) {
+  const blocks = [...root.querySelectorAll("[data-lines]")]; if (!blocks.length) return;
+  (window.GM_LINES ? Promise.resolve() : (linesLoading ||= loadScript("lines.js"))).then(() => blocks.forEach(b => {
+    const ls = (window.GM_LINES || {})[b.dataset.lines] || [];
+    b.querySelector(".note").outerHTML = ls.length ? `<div class="lines">${ls.map(([line, towards, op, few]) =>
+      `<div class="line-row"><span class="line-chip" style="${METROLINK[line] ? `background:${METROLINK[line]};color:${line === "Yellow Line" ? "#0b0b0b" : "#fff"};border-color:transparent` : ""}">${esc(line.replace(" Line", ""))}</span>
+        <span>${towards ? `to ${esc(towards)}` : ""}<span class="note">${op ? ` · ${esc(op)}` : ""}${few ? " · few journeys" : ""}</span></span></div>`).join("")}</div>
+      <div class="note" style="margin-top:3px">From the published timetables (Bus Open Data Service, TfGM). Check departures before travelling.</div>`
+      : `<span class="note">No lines found in the published timetables.</span>`;
+  })).catch(() => { b.querySelector(".note").textContent = "Couldn't load the lines."; });
 }
 function makeStop(j) {
   const m = ST.m[j], M = MODE[m], z = map.getZoom();
@@ -1445,7 +1469,7 @@ map.on("moveend zoomend", renderLabels);
 // bottom sheet wiring: Leaflet popups (houses, schools) are hidden on phones and shown in the sheet instead
 map.on("popupopen", e => {
   const content = e.popup.getElement().querySelector(".leaflet-popup-content");
-  if (compact()) { showSheet(content.innerHTML); fillNear($("sheet-body")); } else fillNear(content);
+  if (compact()) { showSheet(content.innerHTML); fillNear($("sheet-body")); fillLines($("sheet-body")); } else { fillNear(content); fillLines(content); }
 });
 map.on("popupclose", () => { if (compact()) hideSheet(); });
 $("sheet-close").addEventListener("click", () => { map.closePopup(); hideSheet(); });

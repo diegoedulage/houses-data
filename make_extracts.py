@@ -271,8 +271,60 @@ def step_noise():
     return True
 
 
+def step_lines():
+    """Bus and tram lines serving each stop, from the open GTFS timetables:
+    Bus Open Data Service (North West, all bus operators, stop_id = NaPTAN code) for buses, and
+    Transport for Greater Manchester (stop_code = NaPTAN code) for Metrolink trams.
+    National Rail does not publish an open GTFS file, so train stations get no line list."""
+    bods, tfgm = RAW / "gtfs" / "bods_north_west.zip", RAW / "gtfs" / "tfgm.zip"
+    if not (bods.exists() or tfgm.exists()) or not (EXT / "naptan.parquet").exists():
+        return False
+    nap = pd.read_parquet(EXT / "naptan.parquet", columns=["ATCOCode", "StopType", "CommonName"])
+    bus_stops = set(nap.ATCOCode[nap.StopType.isin(["BCT", "BCS", "BCQ"])])
+    tram_areas = set(nap.ATCOCode[(nap.StopType == "MET") & nap.CommonName.str.contains("Metrolink", na=False)])
+
+    def lines_from(zpath, stop_map, route_types, mode):
+        """stop_map: GTFS stop_id -> our stop code. Returns one row per (stop, line)."""
+        with zipfile.ZipFile(zpath) as z:
+            routes = pd.read_csv(z.open("routes.txt"), dtype=str)
+            routes = routes[routes.route_type.isin(route_types)]
+            agency = pd.read_csv(z.open("agency.txt"), dtype=str)[["agency_id", "agency_name"]]
+            trips = pd.read_csv(z.open("trips.txt"), dtype=str, usecols=["route_id", "trip_id", "trip_headsign"])
+            trips = trips[trips.route_id.isin(set(routes.route_id))]
+            keep_trips = set(trips.trip_id)
+            hits = []
+            for c in pd.read_csv(z.open("stop_times.txt"), dtype=str, usecols=["trip_id", "stop_id"], chunksize=5_000_000):
+                c = c[c.stop_id.isin(stop_map.keys()) & c.trip_id.isin(keep_trips)]
+                hits.append(c)
+        st = pd.concat(hits).drop_duplicates()
+        st["stop"] = st.stop_id.map(stop_map)
+        st = st.merge(trips, on="trip_id").merge(routes[["route_id", "agency_id", "route_short_name"]], on="route_id")
+        st = st.merge(agency, on="agency_id", how="left")
+        st["trip_headsign"] = st.trip_headsign.fillna("").str.strip()
+        out = []
+        for (stop, line, op), g in st.groupby(["stop", "route_short_name", "agency_name"], dropna=False):
+            heads = g.trip_headsign[g.trip_headsign != ""].value_counts().index[:3].tolist()  # main destinations
+            out.append((stop, mode, str(line), op if isinstance(op, str) else "", " / ".join(heads), g.trip_id.nunique()))
+        return pd.DataFrame(out, columns=["stop", "mode", "line", "operator", "towards", "trips"])
+
+    parts = []
+    if bods.exists():
+        parts.append(lines_from(bods, {a: a for a in bus_stops}, {"3", "700", "702", "704", "715"}, "b"))
+        print(f"  buses: {parts[-1].stop.nunique():,} stops, {parts[-1].line.nunique():,} lines")
+    if tfgm.exists():
+        with zipfile.ZipFile(tfgm) as z:
+            gs = pd.read_csv(z.open("stops.txt"), dtype=str, usecols=["stop_id", "stop_code"])
+        # Metrolink platforms are e.g. 9400ZZMASTP1 / ...2; our map uses the stop area 9400ZZMASTP
+        gs["area"] = gs.stop_code.fillna("").str.replace(r"\d+$", "", regex=True)
+        tmap = dict(zip(gs.stop_id[gs.area.isin(tram_areas)], gs.area[gs.area.isin(tram_areas)]))
+        parts.append(lines_from(tfgm, tmap, {"0", "900"}, "t"))
+        print(f"  trams: {parts[-1].stop.nunique():,} stops, {parts[-1].line.nunique():,} lines")
+    write(pd.concat(parts, ignore_index=True), "stop_lines.parquet")
+    return True
+
+
 STEPS = {"lookup": step_lookup, "geo": step_geo, "iod": step_iod, "ppd": step_ppd, "epc": step_epc,
-         "uprn": step_uprn, "schools": step_schools, "census": step_census, "naptan": step_naptan,
+         "uprn": step_uprn, "schools": step_schools, "census": step_census, "naptan": step_naptan, "lines": step_lines,
          "noise": step_noise}
 
 if __name__ == "__main__":

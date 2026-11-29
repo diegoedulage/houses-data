@@ -326,6 +326,30 @@ stops = {"m": nap["mode"].tolist(), "name": [stop_name(r) for r in nap.itertuple
          "lat": [round(float(v), 5) for v in nap.Latitude], "lon": [round(float(v), 5) for v in nap.Longitude]}
 (OUT / "stops.js").write_text("window.GM_STOPS=" + json.dumps(stops, separators=(",", ":")) + ";")
 
+# Lines serving each stop (bus: BODS GTFS; tram: TfGM GTFS), loaded by the page on demand
+if (EXT / "stop_lines.parquet").exists():
+    sl = pd.read_parquet(EXT / "stop_lines.parquet")
+    sl = sl[sl.stop.isin(set(nap.ATCOCode))]
+
+    def clean_towards(t):
+        seen = []
+        for h in t.split(" / "):
+            h = re.sub(r"\s*\(Manchester Metrolink\)$", "", h).strip()
+            if h and h not in seen:
+                seen.append(h)
+        return " / ".join(seen[:3])
+
+    def line_sort(line):  # 7, 7A, 50, 192, X50, Blue Line: numbers first, in numeric order
+        m = re.match(r"(\D*)(\d+)(.*)", line)
+        return (0, int(m.group(2)), m.group(1), m.group(3)) if m and not m.group(1) else (1, 0, line, "")
+
+    lines = {}
+    for stop, g in sl.groupby("stop"):
+        rows = sorted(g.itertuples(), key=lambda r: line_sort(r.line))
+        lines[stop] = [[r.line, clean_towards(r.towards), r.operator, 1 if r.trips < 10 else 0] for r in rows]
+    (OUT / "lines.js").write_text("window.GM_LINES=" + json.dumps(lines, separators=(",", ":")) + ";")
+    print(f"Lines: {len(lines):,} stops with bus or tram lines (site/lines.js {(OUT / 'lines.js').stat().st_size / 1e6:.1f} MB)")
+
 px = nap[["e", "n"]].to_numpy()
 mode = nap["mode"].to_numpy()
 for i, a in enumerate(areas):

@@ -11,6 +11,8 @@ decide what can be shared, not legal advice.
 | EPC (MHCLG Energy Performance of Buildings data) | OGL for all fields **except** address 1–3 and postcode (UPRN is OGL) | The address and postcode fields are under Ordnance Survey / Royal Mail terms limited to energy-performance purposes. **They are used only locally to match certificates to sales and are never written to `data/extracts/` or the site**, which carry only floor area, rooms, rating, build period and UPRN, keyed by Land Registry transaction ID. Raw EPC files stay in `data/raw/` (not in git). |
 | ONS postcode lookup, LSOA boundaries | OGL, with ONS, OS and Royal Mail attribution | Re-use in any format allowed with the attribution below. (Northern Ireland BT postcodes need a separate licence for commercial use; this project has none.) |
 | OS Open UPRN | OGL (OS OpenData) | Free use with OS attribution. |
+| DfT Bus Open Data Service timetables (GTFS, bus lines per stop) | OGL | Free use with attribution. |
+| Transport for Greater Manchester timetables (GTFS, Metrolink lines per stop) | **Open Database Licence (ODbL) v1.0**, as labelled on the download (the dataset page also mentions OGL) | Attribution required, and **share-alike**: the derived tram rows in `data/extracts/stop_lines.parquet` (`mode == "t"`) are made available under ODbL v1.0. Enquiries: opendata@tfgm.com. |
 | IoD 2025, DfE schools register and census, Ofsted outcomes, DfT NaPTAN, Defra noise maps, House of Commons Library MSOA names | OGL | Free use with attribution. |
 | Basemap tiles (Esri World Gray Canvas, loaded live) | Esri terms of use | Attribution shown on the map. For heavy or commercial public use, check Esri's terms or switch to another tile provider. |
 

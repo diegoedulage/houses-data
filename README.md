@@ -38,6 +38,7 @@ years that changed.
 | `uprn_coords.parquet` | House coordinates for matched UPRNs | OS Open UPRN |
 | `schools/*.parquet` | Schools register, Ofsted outcomes, school census | DfE GIAS, Ofsted, DfE |
 | `naptan.parquet` | Bus, tram and rail stops | DfT NaPTAN |
+| `stop_lines.parquet` | Bus and tram lines serving each stop, with main destinations | DfT Bus Open Data Service, TfGM (GTFS) |
 | `noise/*.png` | Road noise map tiles (Lden, 10 m) | Defra Round 4 |
 
 ## Updating
