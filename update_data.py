@@ -14,6 +14,7 @@ What changes over time, and what this does about it:
   Schools        register changes daily, Ofsted/census publish a few times a year -> register
                  re-downloaded; Ofsted and census URLs in download_data.sh when a new release is out
   Transport      NaPTAN changes slowly; bus/tram timetables (lines per stop) weekly -> both re-downloaded
+  Amenities      OpenStreetMap changes daily -> county extracts re-downloaded (~90 MB)
 Deprivation (IoD 2025), boundaries, names and road noise only change with new national releases.
 """
 import argparse
@@ -29,6 +30,7 @@ LR = "http://prod.publicdata.landregistry.gov.uk.s3-website-eu-west-1.amazonaws.
 NAPTAN = "https://naptan.api.dft.gov.uk/v1/access-nodes?dataFormat=csv&atcoAreaCodes={a}"
 GIAS = "https://ea-edubase-api-prod.azurewebsites.net/edubase/downloads/public/edubasealldata{d}.csv"
 UPRN = "https://api.os.uk/downloads/v1/products/OpenUPRN/downloads?area=GB&format=CSV&redirect"
+OSM = "https://download.geofabrik.de/europe/united-kingdom/england/{r}-latest.osm.pbf"
 GTFS = {"bods_north_west.zip": "https://data.bus-data.dft.gov.uk/timetable/download/gtfs-file/north_west/",
         "tfgm.zip": "https://odata.tfgm.com/opendata/downloads/TfGMgtfsnew.zip"}
 
@@ -73,9 +75,11 @@ if not a.no_download:
             continue
     for name, url in GTFS.items():  # bus and tram timetables change weekly
         fetch(url, RAW / "gtfs" / name)
+    for r in ["greater-manchester", "cheshire"]:  # OpenStreetMap amenities change daily
+        fetch(OSM.format(r=r), RAW / "osm" / f"{r}-latest.osm.pbf")
     if a.uprn:
         fetch(UPRN, RAW / "uprn" / "osopenuprn_csv.zip")
-    steps += ["schools", "census", "naptan", "lines"]
+    steps += ["schools", "census", "naptan", "lines", "amenities"]
 
 steps = ["ppd"] + steps
 run(PY + ["make_extracts.py", "ppd", "--years", *map(str, years)])

@@ -10,6 +10,7 @@ Outputs (site/):
   boundaries.js  LSOA polygons
   schools.js     schools, Ofsted grades, pupil census
   stops.js       bus, tram and rail stops
+  zones.js       nearest-school zones (state primaries and secondaries), loaded when shown
 
 Run:  .venv/bin/python -I build_data.py
 """
@@ -21,6 +22,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from pyproj import Transformer
+import shapely
+from shapely.geometry import MultiPoint, shape
+from shapely.ops import transform as shp_transform
 
 sys.path.insert(0, str(Path(__file__).parent))
 from pipeline_common import (AGE_BANDS, EXT, LADS, RATINGS, REGIONS, SALES_FROM, SCHOOL_PAD, SITE,  # noqa: E402
@@ -301,6 +305,41 @@ n_priv = sum(s["sector"] == "Private" for s in schools)
 print(f"Schools: {len(schools) - n_priv:,} state and {n_priv:,} private in or near the covered areas")
 (OUT / "schools.js").write_text("window.GM_SCHOOLS=" + json.dumps(schools, separators=(",", ":")) + ";")
 
+# Nearest-school zones: for each state primary and secondary, the part of the covered areas that is
+# closer to it (straight line) than to any other school of that phase. A rough stand-in for
+# catchment areas, which are not published as open data (most councils here allocate places by
+# distance, and the cut-off moves every year). Schools just over the border take part so zones at
+# the edge are right; zones are clipped to the covered areas. Left out: junior-only schools (they
+# admit at 7 from linked infant schools), selective grammar schools (entry by test), and 14-19
+# schools (UTCs, studio schools).
+region = shapely.union_all([shp_transform(lambda x, y: to_bng.transform(x, y), shape(f["geometry"]))
+                            for f in geo["features"]]).buffer(0)
+zones = {}
+for ph in ("P", "S"):
+    zidx = [j for j, s in enumerate(schools) if s["sector"] == "State" and s["phase"] == ph
+           and s["admissions"] != "Selective" and s["ages"] and int(s["ages"].split("-")[0]) <= (5 if ph == "P" else 11)]
+    pts = sch.loc[zidx, ["e", "n"]].to_numpy()
+    pts = pts + np.arange(len(pts))[:, None] * 1e-3  # split schools sharing one site
+    cells = shapely.voronoi_polygons(MultiPoint(pts), extend_to=region.envelope.buffer(5000), ordered=True).geoms
+    out = []
+    for j, cell in zip(zidx, cells):
+        z = cell.intersection(region).simplify(8)
+        if z.is_empty or z.area < 100:
+            continue
+        polys = [z] if z.geom_type == "Polygon" else [g for g in getattr(z, "geoms", []) if g.geom_type == "Polygon"]
+        parts = []  # Leaflet multipolygon: polygons -> rings (outer first, then holes) -> [lat, lon]
+        for poly in polys:
+            rings = []
+            for ring in [poly.exterior, *poly.interiors]:
+                lon, lat = to_wgs.transform(*np.array(ring.coords).T)
+                rings.append([[round(b, 5), round(a, 5)] for a, b in zip(lon, lat)])
+            parts.append(rings)
+        if parts:  # [school index, area in hectares, polygons]
+            out.append([j, int(round(z.area / 1e4)), parts])
+    zones[ph] = out
+    print(f"Nearest-school zones ({'primary' if ph == 'P' else 'secondary'}): {len(out):,}")
+(OUT / "zones.js").write_text("window.GM_ZONES=" + json.dumps(zones, separators=(",", ":")) + ";")
+
 # ---------------------------------------------------------------- public transport
 # DfT NaPTAN stops: active bus stops, Metrolink tram stops and National Rail stations.
 # Heritage railways (listed with trams in NaPTAN) are left out.
@@ -368,6 +407,34 @@ for i, a in enumerate(areas):
     a["tr"] = tr
 counts = nap["mode"].value_counts().to_dict()
 print(f"Transport: {counts.get('b', 0):,} bus stops, {counts.get('t', 0)} tram stops, {counts.get('r', 0)} rail stations")
+
+# ---------------------------------------------------------------- amenities (OpenStreetMap)
+# Places for the map (site/amenities.js, loaded when an amenity layer is switched on) and, per area,
+# the nearest of a few everyday places plus how many places to eat/drink are within ~800 m (10-min walk).
+AMENITY_CATS = ["attractions", "services", "food", "leisure", "shopping", "healthcare"]
+NEAREST_KINDS = ["Supermarket", "GP surgery", "Pharmacy", "Dentist", "Park", "Playground"]
+if (EXT / "amenities.parquet").exists():
+    am = pd.read_parquet(EXT / "amenities.parquet").reset_index(drop=True)
+    kinds = sorted(am.kind.unique())
+    (OUT / "amenities.js").write_text("window.GM_AMEN=" + json.dumps({
+        "kinds": kinds, "cats": AMENITY_CATS,
+        "c": [AMENITY_CATS.index(c) for c in am.cat], "k": [kinds.index(k) for k in am.kind],
+        "name": am.name.tolist(), "lat": am.lat.tolist(), "lon": am.lon.tolist(),
+        "hours": am.hours.tolist(), "web": am.website.tolist(), "phone": am.phone.tolist(),
+        "addr": [", ".join(x for x in [st, pc] if x) for st, pc in zip(am.street, am.postcode)],
+    }, separators=(",", ":")) + ";")
+    ae, an = to_bng.transform(am.lon.to_numpy(), am.lat.to_numpy())
+    kind_arr, food = am.kind.to_numpy(), (am.cat == "food").to_numpy()
+    by_kind = {k: np.where(kind_arr == k)[0] for k in NEAREST_KINDS}
+    for i, a in enumerate(areas):
+        d = np.hypot(ae - ax[i, 0], an - ax[i, 1])
+        near = {}
+        for k, ix in by_kind.items():
+            if len(ix):
+                j = ix[np.argmin(d[ix])]
+                near[k] = [int(j), int(round(d[j], -1))]
+        a["am"] = {"near": near, "food800": int((food & (d <= 800)).sum())}
+    print(f"Amenities: {len(am):,} places from OpenStreetMap (site/amenities.js {(OUT / 'amenities.js').stat().st_size / 1e6:.1f} MB)")
 
 # ---------------------------------------------------------------- road noise
 # Defra strategic noise map, Round 4 (2021 modelling), road traffic Lden (day-evening-night average),

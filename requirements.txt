@@ -4,3 +4,5 @@ numpy
 pyproj
 pillow
 openpyxl
+osmium
+shapely

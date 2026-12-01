@@ -291,6 +291,8 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
 .sch-row a:hover { text-decoration: underline; }
 .grade { display: inline-flex; align-items: center; gap: 5px; }
 .grade i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+.zinfo { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-size: 12px; max-width: 220px; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+.zinfo .grade { font-size: 12px; }
 .slegend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--ink-2); margin-top: 6px; }
 .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--surface); color: var(--ink); }
 .leaflet-popup-content { font-size: 12px; margin: 10px 12px; }
@@ -377,9 +379,11 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
         </optgroup>
       </select></label>
     <div class="lbl"><span id="l-schools">Schools on map</span><div class="ms" id="f-schools"></div></div>
+    <div class="lbl"><span id="l-zones">Nearest-school zones</span><div class="ms" id="f-zones"></div></div>
     <div class="lbl"><span id="l-transport">Transport on map</span><div class="ms" id="f-transport"></div></div>
     <div class="lbl"><span id="l-noise">Road noise map</span><div class="ms" id="f-noise"></div></div>
     <div class="lbl"><span id="l-flood">Flood risk map</span><div class="ms" id="f-flood"></div></div>
+    <div class="lbl"><span id="l-amen">Amenities on map</span><div class="ms" id="f-amen"></div></div>
       </div>
     </details>
   </div>
@@ -396,6 +400,8 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
       <div class="slegend" id="tlegend" hidden></div>
       <div class="slegend" id="nlegend" hidden></div>
       <div class="slegend" id="flegend" hidden></div>
+      <div class="slegend" id="alegend" hidden></div>
+      <div class="slegend" id="zlegend" hidden></div>
     </div>
     <div class="side">
       <div class="card">
@@ -427,7 +433,7 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
     MHCLG English Indices of Deprivation 2025 · MHCLG Energy Performance of Buildings data (floor area, rooms, rating, build period; no EPC addresses are used on this page) ·
     ONS Postcode to OA (2021) to LSOA lookup and LSOA 2021 boundaries · House of Commons Library MSOA Names · OS Open UPRN ·
     DfE Get Information about Schools · DfE Schools, pupils and their characteristics (January 2026) · Ofsted inspection outcomes (31 August 2026) ·
-    DfT NaPTAN · DfT Bus Open Data Service timetables · Metrolink lines: © Transport for Greater Manchester, <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database Licence</a> · Defra strategic noise mapping, Round 4 (2021) · Environment Agency National Flood Risk Assessment (2025).<br>
+    DfT NaPTAN · DfT Bus Open Data Service timetables · Metrolink lines: © Transport for Greater Manchester, <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database Licence</a> · Defra strategic noise mapping, Round 4 (2021) · Environment Agency National Flood Risk Assessment (2025) · Amenities: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL), via Geofabrik.<br>
     Contains HM Land Registry data © Crown copyright and database right 2026. This data is licensed under the Open Government Licence v3.0.
     Contains OS data © Crown copyright and database right 2026. Contains Royal Mail data © Royal Mail copyright and database right 2026.
     Source: Office for National Statistics licensed under the Open Government Licence v.3.0.
@@ -522,7 +528,7 @@ const ERAS = [["Pre-war", [0, 1, 2]], ["Post-war", [3, 4, 5, 6]], ["1990s–2000
 // Schools filter values: "P"/"S" (level), "State"/"Private" (funding), "g0"-"g5" (Ofsted colour category)
 const schoolFilterParts = v => ({ lv: v.filter(x => x === "P" || x === "S"), fu: v.filter(x => x === "State" || x === "Private"),
   gr: v.filter(x => /^g\d$/.test(x)).map(x => +x[1]) });
-const DEFAULTS = { hoods: [], pcs: [], lad: [], type: [], tenure: [], built: [], period: ["0"], metric: "price", schools: [], transport: [], bar: "price", priceMin: 0, priceMax: 0, noise: false, flood: [] };
+const DEFAULTS = { hoods: [], pcs: [], lad: [], type: [], tenure: [], built: [], period: ["0"], metric: "price", schools: [], transport: [], bar: "price", priceMin: 0, priceMax: 0, noise: false, flood: [], amen: [], zones: [] };
 const state = { ...DEFAULTS, selected: null };
 try {
   const saved = JSON.parse(localStorage.getItem("gm-filters-v2") || "{}");
@@ -624,6 +630,23 @@ F.flood = MultiSelect($("f-flood"), {
   summary: v => !v.length ? "Hidden" : v.length === 2 ? "Rivers, sea & surface water" : v[0] === "rivers" ? "Rivers and sea" : "Surface water",
 });
 F.flood.set(state.flood, false);
+F.amen = MultiSelect($("f-amen"), {
+  labelledBy: "l-amen", empty: "Hidden", onChange: v => { state.amen = v; save(); renderAmenities(); updateSummaries(); },
+  groups: [{ options: [["attractions", "Attractions"], ["services", "Amenities (post office, bank, nursery…)"], ["food", "Food & drink"],
+    ["leisure", "Leisure (parks, gyms, pools…)"], ["shopping", "Shopping"], ["healthcare", "Healthcare (GP, dentist, pharmacy…)"]]
+    .map(([value, label]) => ({ value, label })) }],
+  summary: v => { const L = { attractions: "Attractions", services: "Amenities", food: "Food & drink", leisure: "Leisure", shopping: "Shopping", healthcare: "Healthcare" };
+    return !v.length ? "Hidden" : v.length === 6 ? "All amenities" : v.length <= 2 ? v.map(x => L[x]).join(", ") : `${v.length} categories`; },
+});
+F.amen.set(state.amen, false);
+F.zones = MultiSelect($("f-zones"), { // one phase at a time: the two sets of zones overlap
+  labelledBy: "l-zones", empty: "Hidden",
+  onChange: v => { const add = v.filter(x => !state.zones.includes(x)); state.zones = add.length ? add.slice(-1) : v.slice(-1);
+    if (state.zones.join() !== v.join()) F.zones.set(state.zones, false); save(); renderZones(); updateSummaries(); },
+  groups: [{ options: [{ value: "P", label: "Primary schools" }, { value: "S", label: "Secondary schools" }] }],
+  summary: v => !v.length ? "Hidden" : v[0] === "P" ? "Primary" : "Secondary",
+});
+F.zones.set(state.zones, false);
 for (const k of ["lad", "type", "tenure", "built", "period", "schools", "transport"]) F[k].set(state[k], false);
 $("f-metric").value = state.metric;
 
@@ -1043,6 +1066,7 @@ const SEC_ICON = {
   deprivation: () => `<span class="lg-ic" style="background:#c43b3b"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="12" width="4" height="8" rx="1" fill="#fff"/><rect x="10" y="7" width="4" height="13" rx="1" fill="#fff"/><rect x="16" y="3" width="4" height="17" rx="1" fill="#fff"/></svg></span>`,
   transport: () => legendIcon("train", "#6250d6"),
   schools: () => legendIcon("school", "#2fa83a"),
+  amenities: () => legendIcon("basket", "#0e7490", false),
   sales: () => `<span class="lg-ic" style="background:#2a78d6"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v3H4zM4 10.5h16v3H4zM4 16h16v3H4z" fill="#fff"/></svg></span>`,
 };
 function section(id, title, summary, body) {
@@ -1073,7 +1097,9 @@ function renderArea() {
     <div class="note">Deciles: 1 = most deprived 10% in England</div>`)}
     ${section("transport", "Public transport", transportSummary(a), transportHtml(a))}
     ${section("schools", "Nearest schools", schoolsSummary(a), schoolsHtml(a))}
+    ${section("amenities", "Amenities nearby", amenSummary(a), amenHtml(a))}
     ${section("sales", "Sales", `${g.idx.length.toLocaleString("en-GB")} in the selected period`, `<div class="salelist" id="salelist"><p class="note">Loading sales…</p></div><div id="salenote"></div>`)}`;
+  fillAmenNames(box);
   box.querySelectorAll("details.asec").forEach(d => d.addEventListener("toggle", () => {
     secOpen[d.dataset.sec] = d.open; try { localStorage.setItem("gm-area-sections", JSON.stringify(secOpen)); } catch (e) {}
   }));
@@ -1363,6 +1389,12 @@ const GLYPH = {
     <path d="M6.5 7h11A2.5 2.5 0 0 1 20 9.5V18a2.5 2.5 0 0 1-2 2.4l1.5 2.1h-2.2l-1.5-2h-7.6l-1.5 2H4.5L6 20.4A2.5 2.5 0 0 1 4 18V9.5A2.5 2.5 0 0 1 6.5 7z" fill="#fff"/>
     <rect x="6.4" y="9.4" width="11.2" height="5" rx="1" fill="${c}"/><circle cx="8.3" cy="17.4" r="1.2" fill="${c}"/><circle cx="15.7" cy="17.4" r="1.2" fill="${c}"/>`,
   // bus: front view
+  star: () => `<path d="M12 2.8l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.6l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z" fill="#fff"/>`,
+  info: c => `<circle cx="12" cy="12" r="9.5" fill="#fff"/><rect x="10.8" y="10" width="2.4" height="7.5" rx="1" fill="${c}"/><circle cx="12" cy="6.9" r="1.5" fill="${c}"/>`,
+  cup: () => `<path d="M4 7h13v5.5A5.5 5.5 0 0 1 11.5 18h-2A5.5 5.5 0 0 1 4 12.5z" fill="#fff"/><path d="M17 8.5h1.5a2.5 2.5 0 0 1 0 5H17" stroke="#fff" stroke-width="1.8" fill="none"/><rect x="3" y="19" width="15" height="2" rx="1" fill="#fff"/>`,
+  tree: () => `<path d="M12 2.5 5 12h3.2L5.5 16.5h5.3V21h2.4v-4.5h5.3L15.8 12H19z" fill="#fff"/>`,
+  basket: c => `<path d="M3 9h18l-2 11H5z" fill="#fff"/><path d="M8 9l3-5M16 9l-3-5" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><path d="M9 12v5M12 12v5M15 12v5" stroke="${c}" stroke-width="1.6"/>`,
+  cross: () => `<path d="M9.3 3h5.4v6.3H21v5.4h-6.3V21H9.3v-6.3H3V9.3h6.3z" fill="#fff"/>`,
   bus: c => `<path d="M6.5 2.5h11A2.5 2.5 0 0 1 20 5v13a1.5 1.5 0 0 1-1 1.4V21.5h-3V20H8v1.5H5v-2.1A1.5 1.5 0 0 1 4 18V5a2.5 2.5 0 0 1 2.5-2.5z" fill="#fff"/>
     <rect x="6" y="5.5" width="12" height="6.5" rx="1" fill="${c}"/><circle cx="7.6" cy="16" r="1.3" fill="${c}"/><circle cx="16.4" cy="16" r="1.3" fill="${c}"/>`,
 };
@@ -1789,6 +1821,144 @@ function renderLabels() {
 }
 map.on("moveend zoomend", renderLabels);
 
+// ---------- amenities (OpenStreetMap), loaded on first use; drawn for the visible area when zoomed in
+const AMEN_CAT = {
+  attractions: { label: "Attractions", glyph: "star", color: "#7c3aed" }, services: { label: "Amenities", glyph: "info", color: "#475569" },
+  food: { label: "Food & drink", glyph: "cup", color: "#be185d" }, leisure: { label: "Leisure", glyph: "tree", color: "#15803d" },
+  shopping: { label: "Shopping", glyph: "basket", color: "#0e7490" }, healthcare: { label: "Healthcare", glyph: "cross", color: "#dc2626" },
+};
+const AMEN_MIN_ZOOM = 14;
+map.createPane("amen").style.zIndex = 438; // just below transport stops
+const amenLayer = L.layerGroup().addTo(map), amenMarkers = new Map();
+let amenLoading = null;
+const loadAmen = () => window.GM_AMEN ? Promise.resolve() : (amenLoading ||= loadScript("amenities.js"));
+function amenPopup(j) {
+  const M = window.GM_AMEN, cat = M.cats[M.c[j]], C = AMEN_CAT[cat], kind = M.kinds[M.k[j]];
+  const lat = M.lat[j], lon = M.lon[j], web = M.web[j];
+  const rows = [["Address", esc(M.addr[j])], ["Opening hours", esc(M.hours[j]).replace(/;\s*/g, "<br>")],
+    ["Phone", M.phone[j] ? `<a href="tel:${esc(M.phone[j].replace(/\s/g, ""))}">${esc(M.phone[j])}</a>` : ""],
+    ["Website", web ? `<a href="${esc(/^https?:/i.test(web) ? web : "https://" + web)}" target="_blank" rel="noopener">${esc(web.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "").slice(0, 40))} ↗</a>` : ""]].filter(r => r[1]);
+  return `<b>${esc(M.name[j] || kind)}</b><div class="note">${legendIcon(C.glyph, C.color, true)} ${esc(kind)} · ${C.label}</div>
+    ${rows.length ? `<div class="dl">${rows.map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join("")}</div>` : ""}
+    <div style="margin-top:6px"><a href="https://www.google.com/maps/search/?api=1&query=${lat},${lon}" target="_blank" rel="noopener">Google Maps ↗</a> ·
+      <a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lon}" target="_blank" rel="noopener">Street View ↗</a></div>
+    <div class="note" style="margin-top:4px">From OpenStreetMap; details may be out of date.</div>`;
+}
+function makeAmen(j) {
+  const M = window.GM_AMEN, C = AMEN_CAT[M.cats[M.c[j]]];
+  const mk = L.marker([M.lat[j], M.lon[j]], { pane: "amen", icon: badgeIcon(C.glyph, C.color, 18, true), keyboard: false });
+  mk.bindTooltip(`<b>${esc(M.name[j] || M.kinds[M.k[j]])}</b><div class="note">${esc(M.kinds[M.k[j]])}</div>`, { direction: "top", offset: [0, -8] });
+  mk.bindPopup(() => amenPopup(j), { maxWidth: 280, minWidth: 220 });
+  return mk;
+}
+function refreshAmen() {
+  const M = window.GM_AMEN, keep = new Set();
+  if (M && state.amen.length && map.getZoom() >= AMEN_MIN_ZOOM) {
+    const want = new Set(state.amen.map(c => M.cats.indexOf(c))), b = map.getBounds().pad(0.2);
+    for (let j = 0; j < M.c.length; j++) {
+      if (!want.has(M.c[j]) || !b.contains([M.lat[j], M.lon[j]])) continue;
+      keep.add(j);
+      if (!amenMarkers.has(j)) { const mk = makeAmen(j); amenMarkers.set(j, mk); amenLayer.addLayer(mk); }
+    }
+  }
+  for (const [j, mk] of amenMarkers) if (!keep.has(j)) { amenLayer.removeLayer(mk); amenMarkers.delete(j); }
+}
+function renderAmenities() {
+  const lg = $("alegend");
+  lg.hidden = !state.amen.length;
+  lg.innerHTML = `<b>Amenities:</b>` + state.amen.map(c => `<span class="grade">${legendIcon(AMEN_CAT[c].glyph, AMEN_CAT[c].color, true)} ${AMEN_CAT[c].label}</span>`).join("")
+    + (map.getZoom() < AMEN_MIN_ZOOM ? `<span>Zoom in to see them</span>` : "");
+  if (!state.amen.length) return refreshAmen();
+  loadAmen().then(refreshAmen);
+}
+map.on("moveend zoomend", () => { if (state.amen.length) renderAmenities(); });
+// ---------- nearest-school zones (built in build_data.py): for each state primary or secondary, the
+// homes closer to it than to any other. Not official catchment areas, which are not published.
+map.createPane("zones").style.zIndex = 410; // above neighbourhood colours, below flood, noise, stops and schools
+map.getPane("zones").style.pointerEvents = "none"; // clicks still open neighbourhoods; the zone follows the pointer
+const zoneLayer = L.layerGroup().addTo(map), zoneHi = L.layerGroup().addTo(map);
+let zonesLoading = null, zonePolys = {}, zoneAt = null;
+const loadZones = () => window.GM_ZONES ? Promise.resolve() : (zonesLoading ||= loadScript("zones.js"));
+// away from the hover tooltip (above the pointer) on desktop; on phones, clear of the bottom sheet
+const zoneInfo = L.control({ position: compact() ? "topright" : "bottomleft" });
+zoneInfo.onAdd = () => { const d = L.DomUtil.create("div", "zinfo"); L.DomEvent.disableClickPropagation(d); return d; };
+function zoneHtml(z) {
+  const s = SC[z[0]], notes = [s.gender ? `${s.gender.toLowerCase()} only` : "", s.faith ? `${esc(s.faith)} school` : ""].filter(Boolean);
+  return `<div class="note">Nearest ${s.phase === "P" ? "primary" : "secondary"} school here</div><b><a href="#" data-school="${z[0]}">${esc(s.name)}</a></b>
+    <div>${gradeHtml(s)}</div><div class="note">Zone ${z[1] >= 100 ? (z[1] / 100).toFixed(1) + " km²" : z[1] + " ha"}${notes.length ? " · " + notes.join(", ") : ""}</div>`
+    + (notes.length ? `<div class="note">Faith and single-sex schools often admit by other criteria first.</div>` : "");
+}
+function inZone(polys, ll) { // even-odd rule over every ring (outer rings and holes)
+  let inside = false;
+  for (const rings of polys) for (const r of rings)
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++)
+      if ((r[i][0] > ll.lat) !== (r[j][0] > ll.lat) && ll.lng < (r[j][1] - r[i][1]) * (ll.lat - r[i][0]) / (r[j][0] - r[i][0]) + r[i][1]) inside = !inside;
+  return inside;
+}
+function showZone(latlng) {
+  const Z = window.GM_ZONES; if (!Z || !state.zones.length) return;
+  const list = Z[state.zones[0]], cos = Math.cos(latlng.lat * Math.PI / 180);
+  // the zone is normally the nearest listed school's; near the border (schools over it have no zone
+  // here) check the few nearest against the shapes, and nothing outside the covered areas
+  const near = list.map(z => { const s = SC[z[0]], dx = (s.lon - latlng.lng) * cos, dy = s.lat - latlng.lat; return [dx * dx + dy * dy, z]; })
+    .sort((a, b) => a[0] - b[0]).slice(0, 4);
+  const best = (near.find(([, z]) => inZone(z[2], latlng)) || [])[1];
+  if (!best) { zoneAt = null; zoneHi.clearLayers(); zoneInfo.getContainer().hidden = true; return; }
+  if (zoneAt === best) return;
+  zoneAt = best; zoneHi.clearLayers();
+  L.polygon(best[2], { pane: "zones", fill: false, color: "#111", weight: 3, interactive: false }).addTo(zoneHi);
+  const c = zoneInfo.getContainer(); c.hidden = false; c.innerHTML = zoneHtml(best);
+}
+let zoneRaf = 0, zoneLL = null; // once per frame, for the latest pointer position
+map.on("mousemove", e => { zoneLL = e.latlng; if (!state.zones.length || zoneRaf) return; zoneRaf = requestAnimationFrame(() => { zoneRaf = 0; showZone(zoneLL); }); });
+map.on("click", e => { if (state.zones.length) { zoneAt = null; showZone(e.latlng); } });
+function renderZones() {
+  const ph = state.zones[0], lg = $("zlegend");
+  lg.hidden = !ph;
+  zoneLayer.clearLayers(); zoneHi.clearLayers(); zoneAt = null; zonePolys = {};
+  if (!ph) { if (zoneInfo._map) zoneInfo.remove(); return; }
+  if (!zoneInfo._map) zoneInfo.setPosition(compact() ? "topright" : "bottomleft").addTo(map);
+  zoneInfo.getContainer().hidden = true;
+  lg.innerHTML = `<b>Nearest-school zones (state ${ph === "P" ? "primaries" : "secondaries"}):</b><span>the homes closer to each school than to any other, shaded by its Ofsted grade.</span>
+    <span><b>Not official catchment areas</b>: councils here mostly allocate by distance, but the cut-off changes every year and faith, single-sex and oversubscribed schools differ. Check the council's admissions booklet for the "last distance offered".</span>
+    <span>Left out: ${ph === "P" ? "junior-only schools (they admit from linked infant schools)" : "selective grammar schools and 14–19 schools"}. Hover or tap the map to see the zone.</span>`;
+  loadZones().then(() => {
+    if (state.zones[0] !== ph) return;
+    for (const z of window.GM_ZONES[ph]) {
+      const p = L.polygon(z[2], { pane: "zones", color: "#3d3c38", weight: 1, opacity: 0.7, fillColor: GRADE[SC[z[0]].cat].color, fillOpacity: 0.22, interactive: false });
+      zonePolys[z[0]] = p; zoneLayer.addLayer(p);
+    }
+  });
+}
+// nearest everyday places for the area panel (computed in the build; names load with amenities.js)
+const NEAR_LABEL = { "Supermarket": "supermarket", "GP surgery": "GP", "Pharmacy": "pharmacy", "Dentist": "dentist", "Park": "park", "Playground": "playground" };
+function amenSummary(a) {
+  if (!a.am) return "";
+  const n = a.am.near, f = k => n[k] ? `${NEAR_LABEL[k]} ${km(n[k][1])}` : "";
+  return [f("Supermarket"), f("GP surgery"), f("Park")].filter(Boolean).join(" · ");
+}
+function amenHtml(a) {
+  if (!a.am) return "";
+  const rows = Object.entries(a.am.near).map(([k, [j, d]]) => `<div class="sch-row"><span><a href="#" data-amen="${j}">${k}</a> <span class="note amen-name" data-amen-name="${j}"></span></span><span class="note">${km(d)}</span></div>`).join("");
+  return `<div class="sch"><div class="note">Nearest places, straight-line from the area's centre (OpenStreetMap).</div>${rows}
+    <div class="sch-row"><span>Places to eat &amp; drink within 800 m <span class="note">(~10 min walk)</span></span><span><b>${a.am.food800}</b></span></div></div>`;
+}
+function fillAmenNames(root) { // add the places' names once amenities.js is loaded
+  const els = root.querySelectorAll("[data-amen-name]"); if (!els.length) return;
+  loadAmen().then(() => els.forEach(e => { const n = window.GM_AMEN.name[+e.dataset.amenName]; e.textContent = n ? `· ${n}` : ""; }));
+}
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-amen]"); if (!t) return;
+  e.preventDefault();
+  loadAmen().then(() => {
+    const j = +t.dataset.amen, M = window.GM_AMEN, cat = M.cats[M.c[j]];
+    if (!state.amen.includes(cat)) F.amen.set(state.amen.concat(cat));
+    hideSheet(); $("map").scrollIntoView({ behavior: "smooth", block: "center" });
+    map.setView([M.lat[j], M.lon[j]], Math.max(map.getZoom(), 16));
+    setTimeout(() => { refreshAmen(); amenMarkers.get(j)?.openPopup(); }, 400);
+  });
+});
+
 // bottom sheet wiring: Leaflet popups (houses, schools) are hidden on phones and shown in the sheet instead
 map.on("popupopen", e => { openPopup = e.popup; });
 map.on("popupclose", e => { if (openPopup === e.popup) openPopup = null; });
@@ -1810,7 +1980,7 @@ function updateSummaries() {
     state.built.length ? "built " + F.built.label() : "", state.priceMin || state.priceMax ? priceLabel() : "", F.period.label()];
   $("sum-filters").textContent = f.filter(Boolean).join(" · ");
   const sel = $("f-metric"), metric = sel.options[sel.selectedIndex].text.replace(/^\s*↳\s*/, "").replace(/\s*\(.*\)$/, "");
-  const l = ["Colour: " + metric, state.schools.length ? "Schools" : "", state.transport.length ? "Transport" : "", state.noise ? "Road noise" : "", state.flood.length ? "Flood risk" : ""];
+  const l = ["Colour: " + metric, state.schools.length ? "Schools" : "", state.transport.length ? "Transport" : "", state.noise ? "Road noise" : "", state.flood.length ? "Flood risk" : "", state.amen.length ? "Amenities" : "", state.zones.length ? "School zones" : ""];
   $("sum-layers").textContent = l.filter(Boolean).join(" · ");
 }
 
@@ -1832,7 +2002,7 @@ function render() {
   geoLayer.eachLayer(styleLayer);
   const ladKey = state.lad.slice().sort().join("|") + "#" + state.hoods.slice().sort().join("|") + "#" + state.pcs.slice().sort().join("|");
   if (ladKey !== lastLad) { lastLad = ladKey; fitScope(); }
-  renderLabels(); renderLegend(); renderSchools(); renderStops(); renderNoise(); renderFlood(); updateSummaries(); renderHoodChips(); renderTrend(); renderTiles(); renderBars(); renderScatter(); renderArea();
+  renderLabels(); renderLegend(); renderSchools(); renderStops(); renderNoise(); renderFlood(); renderAmenities(); renderZones(); updateSummaries(); renderHoodChips(); renderTrend(); renderTiles(); renderBars(); renderScatter(); renderArea();
 }
 render();
 })();
