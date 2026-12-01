@@ -1465,12 +1465,20 @@ let popOpen = {};
 try { popOpen = JSON.parse(localStorage.getItem("gm-popup-sections") || "{}"); } catch (e) {}
 const popSec = (id, title, summary, body) => !body ? "" : `<details class="psec" data-psec="${id}"${popOpen[id] ? " open" : ""}>
   <summary><span class="psec-t">${title}</span>${summary ? `<span class="psec-s">${summary}</span>` : ""}</summary><div class="psec-b">${body}</div></details>`;
-document.addEventListener("toggle", e => { // "toggle" doesn't bubble: listen in the capture phase
-  const d = e.target; if (!(d instanceof HTMLElement) || !d.matches("details.psec")) return;
-  popOpen[d.dataset.psec] = d.open; try { localStorage.setItem("gm-popup-sections", JSON.stringify(popOpen)); } catch (er) {}
-  // the popup changed size: let Leaflet re-measure it and pan the map so it stays fully in view
-  if (openPopup && d.closest(".leaflet-popup")) { openPopup.update(); if (openPopup._adjustPan) openPopup._adjustPan(); }
-}, true);
+// Save a section's state only when the user clicks its header. (Listening to "toggle" also caught the
+// toggles the browser fires for sections created already open, and re-rendering on those looped.)
+document.addEventListener("click", e => {
+  const sum = e.target.closest("details.psec > summary"); if (!sum) return;
+  const d = sum.parentElement;
+  setTimeout(() => { // after the browser has opened/closed it
+    popOpen[d.dataset.psec] = d.open; try { localStorage.setItem("gm-popup-sections", JSON.stringify(popOpen)); } catch (er) {}
+    // the popup changed size: re-measure and re-position it WITHOUT rebuilding its content
+    // (Popup.update() would re-render the HTML and lose what was just opened), then pan it into view
+    if (openPopup && d.closest(".leaflet-popup")) {
+      openPopup._updateLayout(); openPopup._updatePosition(); if (openPopup._adjustPan) openPopup._adjustPan();
+    }
+  }, 0);
+});
 let openPopup = null;
 function schoolDetailsHtml(s) {
   const rows = [
