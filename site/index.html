@@ -218,6 +218,9 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
 .salelist a.addr { color: var(--ink); text-decoration: underline; text-decoration-color: var(--axis); text-underline-offset: 2px; }
 .noise { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .noise i { width: 10px; height: 10px; border-radius: 2px; border: 1px solid var(--border); flex: none; }
+.sexbar-row { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; font-size: 12px; margin-top: 6px; }
+.sexbar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--grid); min-width: 60px; }
+.sexbar i:first-child { background: #e87ba4; } .sexbar i:last-child { flex: 1; background: #2a78d6; }
 .eth { display: grid; grid-template-columns: 1fr 90px 38px; gap: 2px 6px; align-items: center; font-size: 11px; margin-top: 4px; }
 .eth .bar { height: 7px; border-radius: 2px; background: var(--grid); overflow: hidden; }
 .eth .bar b { display: block; height: 100%; background: var(--accent); }
@@ -1413,6 +1416,16 @@ const schoolMarkers = SC.map(s => {
 });
 const pupilCount = s => (s.census && s.census.pupils) || s.pupils;
 // Pupil numbers and make-up from the January 2026 school census (state schools; private schools report totals only)
+// Girls / boys split from the school census, as a two-part bar with percentages
+function sexHtml(c) {
+  const g = c.girls, b = c.boys; if (g == null || b == null || g + b === 0) return "";
+  if (!g || !b) return `<div class="sexbar-row"><span class="note">${g ? "Girls" : "Boys"} only</span></div>`;
+  const pg = g / (g + b) * 100;
+  return `<div class="sexbar-row" title="${g.toLocaleString("en-GB")} girls, ${b.toLocaleString("en-GB")} boys (school census, Jan 2026)">
+    <span>Girls <b>${Math.round(pg)}%</b> <span class="note">(${g.toLocaleString("en-GB")})</span></span>
+    <span class="sexbar"><i style="width:${pg.toFixed(1)}%"></i><i></i></span>
+    <span>Boys <b>${100 - Math.round(pg)}%</b> <span class="note">(${b.toLocaleString("en-GB")})</span></span></div>`;
+}
 function pupilsHtml(s) {
   const c = s.census || {}, n = pupilCount(s);
   if (!n) return "";
@@ -1426,7 +1439,7 @@ function pupilsHtml(s) {
     eth = `<div class="note" style="margin-top:6px">Ethnic groups of pupils (school census, Jan 2026)</div>
       <div class="eth">${rows.map(([g, v]) => `<span>${esc(g)}</span><span class="bar"><b style="width:${Math.min(100, v)}%"></b></span><span>${pct(v)}</span>`).join("")}</div>`;
   }
-  return `<div style="margin-top:6px;font-size:12px">${facts}</div>${eth}`;
+  return `<div style="margin-top:6px;font-size:12px">${facts}</div>${sexHtml(c)}${eth}`;
 }
 function schoolDetailsHtml(s) {
   const rows = [

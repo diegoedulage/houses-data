@@ -214,13 +214,17 @@ if (EXT / "schools" / "census.parquet").exists():
             return None  # suppressed ("c", "x", "z") or missing
 
     for le, g in cz.groupby("school_laestab"):
-        row = {r.breakdown: (num(r.pupil_count), num(r.pupil_percent)) for r in g.itertuples() if r.breakdown_topic != "Ethnicity minor"}
+        row = {r.breakdown: (num(r.pupil_count), num(r.pupil_percent)) for r in g.itertuples()
+               if r.breakdown_topic != "Ethnicity minor" and r.sex == "Total"}
+        by_sex = {r.sex: num(r.pupil_count) for r in g.itertuples() if r.breakdown_topic == "Total" and r.sex in ("Female", "Male")}
         eth = [[r.breakdown, num(r.pupil_percent)] for r in g.itertuples()
-               if r.breakdown_topic == "Ethnicity minor" and (num(r.pupil_percent) or 0) > 0]
+               if r.breakdown_topic == "Ethnicity minor" and r.sex == "Total" and (num(r.pupil_percent) or 0) > 0]
         census[le] = {"pupils": int(row.get("Total", (0,))[0] or 0) or None,
                       "fsm": row.get("FSM eligible", (None, None))[1],
                       "eal": row.get("First language other than English", (None, None))[1],
-                      "eth": sorted(eth, key=lambda x: -x[1])}
+                      "eth": sorted(eth, key=lambda x: -x[1]),
+                      "girls": int(by_sex["Female"]) if by_sex.get("Female") is not None else None,
+                      "boys": int(by_sex["Male"]) if by_sex.get("Male") is not None else None}
     print(f"School census: {len(census):,} schools matched")
 
 
