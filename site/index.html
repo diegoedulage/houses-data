@@ -1055,9 +1055,9 @@ function renderArea() {
     $("salelist").innerHTML = rows.length ? `<table><tr><th>Address</th><th>Type</th><th>Tenure</th><th title="Total floor area from the EPC">Size</th><th title="Habitable rooms (bedrooms + living rooms) from the EPC">Rooms</th><th>EPC</th><th>Built</th><th title="Road traffic noise at the home (Lden, Defra 2021 modelling)">Road noise</th><th title="Flood risk at the home's location (Environment Agency, 2025)">Flood risk</th><th>Date</th><th>Price</th><th>£/m²</th></tr>${rows.map(k => `<tr data-k="${k}">
       <td><a class="addr" href="${mapsUrl(window.GM_ADDR[k])}" target="_blank" rel="noopener" title="Open in Google Maps">${esc(window.GM_ADDR[k])}</a>${svLink(k)}${window.GM_LL && window.GM_LL.lat[k] ? ` <button type="button" class="pin" data-house="${k}" title="Show this house on the map">Map</button>` : ""}${S.n[k] ? " <span class='note'>(new)</span>" : ""}</td><td>${TYPE_NAMES[S.t[k]]}</td><td>${S.l[k] ? "Leasehold" : "Freehold"}</td>
       <td>${S.f[k] ? S.f[k] + " m²" : "–"}</td><td>${S.r[k] || "–"}</td><td>${epcBadge(S.e[k])}</td>
-      <td>${S.g[k] >= 0 ? bandLabel(S.g[k]) : "–"}</td><td>${noiseChip(S.z[k])}</td><td>${floodText(k) || (window.GM_LL && window.GM_LL.lat[k] ? "None found" : "–")}</td>
+      <td>${S.g[k] >= 0 ? bandLabel(S.g[k]) : "–"}</td><td>${noiseChip(S.z[k])}</td><td>${floodText(k) || (window.GM_LL && window.GM_LL.lat[k] ? FLOOD_VERY_LOW : "–")}</td>
       <td>${fmtDate(S.d[k])}</td><td>${gbp(S.p[k])}</td><td>${S.f[k] ? gbpN(S.p[k] / S.f[k]) : "–"}</td></tr>`).join("")}</table>
-      <p class="note">Size, rooms, EPC rating and build period come from the home's Energy Performance Certificate; "–" means no certificate could be matched. Rooms are habitable rooms (bedrooms plus living rooms), not bedrooms. Tenure is from the Land Registry; it doesn't say how many years are left on a lease. Flood risk is the Environment Agency's 2025 assessment at the home's 10 m square, from rivers and sea and from surface water (heavy rain); "None found" means outside the mapped risk areas. Road noise is Defra's modelled road-traffic level for 2021 (Lden: a 24-hour average weighted for evening and night) at the home's 10 m square; 55 dB is the level England reports as significant.${unplaced(rows)}</p>` : `<p class="note">No sales match the filters.</p>`;
+      <p class="note">Size, rooms, EPC rating and build period come from the home's Energy Performance Certificate; "–" means no certificate could be matched. Rooms are habitable rooms (bedrooms plus living rooms), not bedrooms. Tenure is from the Land Registry; it doesn't say how many years are left on a lease. Flood risk is the Environment Agency's 2025 assessment at the home's 10 m square, from rivers and sea and from surface water (heavy rain); "Very low (outside mapped areas)" means the home is outside every mapped risk zone, which the Environment Agency treats as very low risk (under 0.1% a year) from rivers, sea and surface water; other sources such as groundwater, sewers or burst mains are not covered. Road noise is Defra's modelled road-traffic level for 2021 (Lden: a 24-hour average weighted for evening and night) at the home's 10 m square; 55 dB is the level England reports as significant.${unplaced(rows)}</p>` : `<p class="note">No sales match the filters.</p>`;
     updateHouses();
   }).catch(() => { $("salelist").innerHTML = `<p class="note">Couldn't load addresses.js.</p>`; });
 }
@@ -1084,7 +1084,7 @@ function saleCard(k, withName) {
       ${fact("EPC rating", S.e[k] >= 0 ? epcBadge(S.e[k]) : "")}
       ${fact("Built", S.g[k] >= 0 ? bandLabel(S.g[k]) : "")}
       ${fact("Road noise", S.z[k] >= 0 ? noiseChip(S.z[k]) : "")}
-      ${fact("Flood risk", floodText(k) || (window.GM_LL && window.GM_LL.lat[k] ? "None found" : ""))}
+      ${fact("Flood risk", floodText(k) || (window.GM_LL && window.GM_LL.lat[k] ? FLOOD_VERY_LOW : ""))}
     </div>
     ${!S.f[k] ? `<div class="note">No Energy Performance Certificate matched, so size, rooms and rating are unknown.</div>` : ""}
   </div>`;
@@ -1566,6 +1566,8 @@ map.getPane("flood").style.pointerEvents = "none";
 const floodLayers = Object.fromEntries(Object.entries(FLOOD_WMS).map(([k, [url, layer]]) => [k, L.tileLayer.wms(url, {
   layers: layer, format: "image/png", transparent: true, opacity: 0.7, version: "1.3.0", pane: "flood", maxZoom: 18,
   attribution: "Flood risk © Environment Agency (NaFRA 2025)" })]));
+// Outside every mapped zone on both maps: the Environment Agency's "very low" (under 0.1% a year)
+const FLOOD_VERY_LOW = `<span class="noise" title="Outside all of the Environment Agency's mapped flood risk zones (rivers, sea and surface water): very low risk, under 0.1% chance a year. Groundwater, reservoirs, sewers and burst mains are not covered."><i style="background:var(--surface)"></i>Very low <span class="note">(outside mapped areas)</span></span>`;
 const floodChip = b => b >= 0 ? `<span class="noise"><i style="background:${D.floodColors[b]}"></i>${D.floodBands[b]}</span>` : "";
 function floodText(k) { // the home's flood risk, both sources
   const r = S.fr ? S.fr[k] : -1, w = S.fs ? S.fs[k] : -1;
