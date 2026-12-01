@@ -71,7 +71,8 @@ th { color: var(--ink-2); font-weight: 600; }
 .deciles { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; font-size: 12px; margin: 8px 0; }
 .dbar { display: flex; gap: 2px; align-items: center; }
 .dbar i { width: 9px; height: 9px; border-radius: 2px; background: var(--grid); }
-.salelist { max-height: 260px; overflow: auto; margin-top: 6px; }
+.salelist { max-height: 260px; overflow: auto; margin-top: 6px; overscroll-behavior: contain; } /* don't carry on scrolling the page */
+#salenote .note { margin: 6px 0 0; }
 .salelist td:first-child { white-space: normal; }
 .leaflet-container { font: inherit; }
 .ms { position: relative; }
@@ -1044,7 +1045,7 @@ function renderArea() {
     <div class="note">Deciles: 1 = most deprived 10% in England</div>`)}
     ${section("transport", "Public transport", transportSummary(a), transportHtml(a))}
     ${section("schools", "Nearest schools", schoolsSummary(a), schoolsHtml(a))}
-    ${section("sales", "Sales", `${g.idx.length.toLocaleString("en-GB")} in the selected period`, `<div class="salelist" id="salelist"><p class="note">Loading sales…</p></div>`)}`;
+    ${section("sales", "Sales", `${g.idx.length.toLocaleString("en-GB")} in the selected period`, `<div class="salelist" id="salelist"><p class="note">Loading sales…</p></div><div id="salenote"></div>`)}`;
   box.querySelectorAll("details.asec").forEach(d => d.addEventListener("toggle", () => {
     secOpen[d.dataset.sec] = d.open; try { localStorage.setItem("gm-area-sections", JSON.stringify(secOpen)); } catch (e) {}
   }));
@@ -1059,6 +1060,9 @@ function renderArea() {
       <td>${fmtDate(S.d[k])}</td><td>${gbp(S.p[k])}</td><td>${S.f[k] ? gbpN(S.p[k] / S.f[k]) : "–"}</td></tr>`).join("")}</table>
       <p class="note">Size, rooms, EPC rating and build period come from the home's Energy Performance Certificate; "–" means no certificate could be matched. Rooms are habitable rooms (bedrooms plus living rooms), not bedrooms. Tenure is from the Land Registry; it doesn't say how many years are left on a lease. Flood risk is the Environment Agency's 2025 assessment at the home's 10 m square, from rivers and sea and from surface water (heavy rain); "Very low (outside mapped areas)" means the home is outside every mapped risk zone, which the Environment Agency treats as very low risk (under 0.1% a year) from rivers, sea and surface water; other sources such as groundwater, sewers or burst mains are not covered. Road noise is Defra's modelled road-traffic level for 2021 (Lden: a 24-hour average weighted for evening and night) at the home's 10 m square; 55 dB is the level England reports as significant.${unplaced(rows)}</p>` : `<p class="note">No sales match the filters.</p>`;
     updateHouses();
+    // the explanation goes below the scrolling list, so scrolling stops at the last sale
+    const note = $("salelist").querySelector("table") && $("salelist").querySelector(":scope > p.note");
+    if (note) $("salenote").replaceChildren(note);
   }).catch(() => { $("salelist").innerHTML = `<p class="note">Couldn't load addresses.js.</p>`; });
 }
 
