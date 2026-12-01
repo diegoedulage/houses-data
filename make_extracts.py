@@ -323,9 +323,21 @@ def step_lines():
     return True
 
 
+def step_flood():
+    """Environment Agency flood risk map tiles (palette PNGs from fetch_flood.py), copied as they are."""
+    tiles = sorted((RAW / "flood").glob("*_*_*.png"))
+    if not tiles:
+        return False
+    (EXT / "flood").mkdir(parents=True, exist_ok=True)
+    for t in tiles:
+        shutil.copyfile(t, EXT / "flood" / t.name)
+    print(f"  flood/: {len(tiles)} tiles copied")
+    return True
+
+
 STEPS = {"lookup": step_lookup, "geo": step_geo, "iod": step_iod, "ppd": step_ppd, "epc": step_epc,
          "uprn": step_uprn, "schools": step_schools, "census": step_census, "naptan": step_naptan, "lines": step_lines,
-         "noise": step_noise}
+         "noise": step_noise, "flood": step_flood}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

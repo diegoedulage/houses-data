@@ -406,10 +406,91 @@ if noise_tiles:
           f"{(noise >= 4).sum() / max((noise >= 0).sum(), 1):.0%} of those at 55 dB Lden or more")
 else:
     print("No noise tiles (data/extracts/noise/): run fetch_noise.py, then make_extracts.py noise")
+# ---------------------------------------------------------------- flood risk
+# Environment Agency National Flood Risk Assessment (2025): risk of flooding from rivers and sea, and
+# from surface water, fetched as palette PNG tiles by fetch_flood.py. Each home takes the band of the
+# 10 m square it sits in. (Taking the highest band within ~15 m instead mostly picks up the road in
+# front, where surface water runs: 15% vs 4% of homes at medium/high surface-water risk; the point value
+# matches the Environment Agency's national figures.) Thin grey zone outlines in the rivers map are
+# skipped by taking the highest band in the cell's 3 x 3 neighbourhood only when the cell itself is
+# an outline or empty edge pixel next to a zone. Bands (annual chance of flooding):
+# High > 3.3%, Medium 1-3.3%, Low 0.1-1%, Very low < 0.1% (rivers and sea only). -1 = not in a mapped area.
+FLOOD_BANDS = ["Very low", "Low", "Medium", "High"]
+FLOOD_COLORS = ["#c8f7ff", "#c3e0ff", "#9a9fde", "#555b9d"]
+
+
+def band_tiles(folder, prefix, colors):
+    """{(east, north): 2-D array of band index (-1 = none)} from palette PNG tiles."""
+    from PIL import Image
+    tiles = {}
+    for f in folder.glob(f"{prefix}_*_*.png"):
+        _, e0, n0 = f.stem.split("_")
+        img = Image.open(f)
+        pal = img.getpalette() or []
+        trans = img.info.get("transparency")
+        lut = np.full(256, -1, dtype=np.int8)
+        for k in range(len(pal) // 3):
+            hexc = "#%02x%02x%02x" % tuple(pal[3 * k:3 * k + 3])
+            alpha = trans[k] if isinstance(trans, (bytes, list, tuple)) and k < len(trans) else (0 if trans == k else 255)
+            if alpha and hexc in colors:
+                lut[k] = colors.index(hexc)
+        tiles[(int(e0), int(n0))] = lut[np.asarray(img)]
+    return tiles
+
+
+def band_at(tiles, raw, xs, ys, has, tile=20_000):
+    """Band of the 10 m cell each home sits in; on a zone outline pixel, the band of its neighbours."""
+    out = np.full(len(xs), -1, dtype=int)
+    for k in np.where(has)[0]:
+        e0, n0 = int(xs[k] // tile * tile), int(ys[k] // tile * tile)
+        t = tiles.get((e0, n0))
+        if t is None:
+            continue
+        c, rr = int((xs[k] - e0) // 10), int((n0 + tile - ys[k]) // 10)
+        if not (0 <= rr < t.shape[0] and 0 <= c < t.shape[1]):
+            continue
+        out[k] = int(t[rr, c])
+        if out[k] < 0 and raw[(e0, n0)][rr, c]:  # an outline pixel (opaque but not a band colour)
+            win = t[max(rr - 1, 0):rr + 2, max(c - 1, 0):c + 2]
+            out[k] = int(win.max())
+    return out
+
+
+def opaque_tiles(folder, prefix):
+    """{tile: bool array} of opaque pixels (a band colour or a zone outline)."""
+    from PIL import Image
+    out = {}
+    for f in folder.glob(f"{prefix}_*_*.png"):
+        _, e0, n0 = f.stem.split("_")
+        img = Image.open(f)
+        trans = img.info.get("transparency")
+        alpha = np.full(256, 255, dtype=np.uint8)
+        if isinstance(trans, (bytes, list, tuple)):
+            alpha[:len(trans)] = list(trans)
+        elif isinstance(trans, int):
+            alpha[trans] = 0
+        out[(int(e0), int(n0))] = alpha[np.asarray(img)] > 0
+    return out
+
+
+flood_r = flood_s = np.full(len(sales), -1, dtype=int)
+if (EXT / "flood").exists():
+    has = np.array(sale_lat) != 0
+    fx, fy = to_bng.transform(np.array(sale_lon) / 1e5, np.array(sale_lat) / 1e5)
+    flood_r = band_at(band_tiles(EXT / "flood", "rivers", FLOOD_COLORS), opaque_tiles(EXT / "flood", "rivers"), fx, fy, has)
+    flood_s = band_at(band_tiles(EXT / "flood", "surface", FLOOD_COLORS), opaque_tiles(EXT / "flood", "surface"), fx, fy, has)
+    med_hi = (flood_r >= 2) | (flood_s >= 2)
+    print(f"Flood risk: {(flood_r >= 2).sum():,} sales at medium/high risk from rivers or sea, "
+          f"{(flood_s >= 2).sum():,} from surface water ({med_hi[has].mean():.1%} of placed sales either)")
+else:
+    print("No flood tiles (data/extracts/flood/): run fetch_flood.py, then make_extracts.py flood")
+
 sales_idx_area = np.array([idx[c] for c in sales.lsoa21cd])
 for i, a in enumerate(areas):
     z = noise[(sales_idx_area == i) & (noise >= 0)]
     a["noisy"] = round(float((z >= 4).mean()) * 100) if len(z) else None  # % of sold homes at 55 dB+
+    placed = (sales_idx_area == i) & (np.array(sale_lat) != 0)
+    a["flood"] = round(float(((flood_r[placed] >= 2) | (flood_s[placed] >= 2)).mean()) * 100) if placed.any() else None
 
 POSTCODES = sorted(sales.postcode.unique())      # sale postcodes, for postcode search and filtering
 pc_index = {p: i for i, p in enumerate(POSTCODES)}
@@ -423,6 +504,8 @@ data = {
     "ageBands": AGE_BANDS,
     "noiseBands": NOISE_BANDS,
     "noiseColors": NOISE_COLORS,
+    "floodBands": FLOOD_BANDS,
+    "floodColors": FLOOD_COLORS,
     "sales": {
         "a": [idx[c] for c in sales.lsoa21cd],
         "p": sales.price.tolist(),
@@ -435,6 +518,8 @@ data = {
         "r": sales.r.astype(int).tolist(),   # habitable rooms
         "e": sales.e.astype(int).tolist(),   # EPC rating index into RATINGS (-1 = none)
         "g": sales.g.astype(int).tolist(),
+        "fr": flood_r.tolist(),              # flood risk from rivers and sea, index into FLOOD_BANDS (-1 = none)
+        "fs": flood_s.tolist(),              # flood risk from surface water (-1 = none)
         "z": noise.tolist(),                 # road noise band index into NOISE_BANDS (-1 = unknown)   # construction age band index into AGE_BANDS
     },
 }

@@ -40,6 +40,7 @@ years that changed.
 | `naptan.parquet` | Bus, tram and rail stops | DfT NaPTAN |
 | `stop_lines.parquet` | Bus and tram lines serving each stop, with main destinations | DfT Bus Open Data Service, TfGM (GTFS) |
 | `noise/*.png` | Road noise map tiles (Lden, 10 m) | Defra Round 4 |
+| `flood/*.png` | Flood risk map tiles: rivers and sea, surface water (10 m) | Environment Agency, NaFRA 2025 |
 
 ## Updating
 
@@ -89,6 +90,11 @@ Price per m² over time: mean £/m² per area, year (1995 onwards) and property 
 sales with an EPC floor area (`site/trends.js`, stored as sums and counts so any selection combines
 exactly). Sales before 2008, when EPCs started, use the home's first certificate. Values under
 £300 or over £20,000 per m² are left out.
+
+Flood risk: the Environment Agency's National Flood Risk Assessment (2025), rivers and sea and
+surface water, read from map tiles (`fetch_flood.py`) at each home's 10 m square (taking the highest band nearby
+mostly picks up roads, where surface water runs). Bands are annual chances of flooding:
+high > 3.3%, medium 1–3.3%, low 0.1–1%, very low < 0.1%. The map can overlay both maps live.
 
 Road noise: Defra's modelled road-traffic noise (Round 4, 2021, Lden) read from map tiles at each
 home's 10 m square (`fetch_noise.py`). Areas show the share of homes sold at 55 dB or more; the

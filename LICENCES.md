@@ -13,6 +13,7 @@ decide what can be shared, not legal advice.
 | OS Open UPRN | OGL (OS OpenData) | Free use with OS attribution. |
 | DfT Bus Open Data Service timetables (GTFS, bus lines per stop) | OGL | Free use with attribution. |
 | Transport for Greater Manchester timetables (GTFS, Metrolink lines per stop) | **Open Database Licence (ODbL) v1.0**, as labelled on the download (the dataset page also mentions OGL) | Attribution required, and **share-alike**: the derived tram rows in `data/extracts/stop_lines.parquet` (`mode == "t"`) are made available under ODbL v1.0. Enquiries: opendata@tfgm.com. |
+| Environment Agency flood risk (NaFRA 2025, rivers and sea, surface water) | OGL | Free use with attribution. Modelled risk, not a guarantee; insurers and lenders use their own data. |
 | IoD 2025, DfE schools register and census, Ofsted outcomes, DfT NaPTAN, Defra noise maps, House of Commons Library MSOA names | OGL | Free use with attribution. |
 | Basemap tiles (Esri World Gray Canvas, loaded live) | Esri terms of use | Attribution shown on the map. For heavy or commercial public use, check Esri's terms or switch to another tile provider. |
 
