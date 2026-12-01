@@ -1444,7 +1444,12 @@ const pupilCount = s => (s.census && s.census.pupils) || s.pupils;
 // Girls / boys split from the school census, as a two-part bar with percentages
 function sexHtml(c) {
   const g = c.girls, b = c.boys; if (g == null || b == null || g + b === 0) return "";
-  if (!g || !b) return `<div class="stat-row"><span class="stat-l">Girls / boys</span><span></span><span class="stat-v">${g ? "Girls" : "Boys"} only</span></div>`;
+  if (!g || !b) { // single-sex school: a full bar in that colour, 100%
+    const girls = g > 0, n = girls ? g : b;
+    return `<div class="stat-row" title="${n.toLocaleString("en-GB")} ${girls ? "girls" : "boys"} (school census, January 2026)"><span class="stat-l">Girls / boys</span>
+      <span class="sexbar"><i style="width:100%;flex:none;background:${girls ? "#e87ba4" : "#2a78d6"}"></i></span>
+      <span class="stat-v"><b>100%</b> ${girls ? "girls" : "boys"} (${n.toLocaleString("en-GB")}) · ${girls ? "girls" : "boys"}-only school</span></div>`;
+  }
   const pg = g / (g + b) * 100;
   return `<div class="stat-row" title="${g.toLocaleString("en-GB")} girls, ${b.toLocaleString("en-GB")} boys (school census, January 2026)"><span class="stat-l">Girls / boys</span>
     <span class="sexbar"><i style="width:${pg.toFixed(1)}%"></i><i></i></span>
