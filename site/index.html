@@ -71,7 +71,8 @@ th { color: var(--ink-2); font-weight: 600; }
 .deciles { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; font-size: 12px; margin: 8px 0; }
 .dbar { display: flex; gap: 2px; align-items: center; }
 .dbar i { width: 9px; height: 9px; border-radius: 2px; background: var(--grid); }
-.salelist { max-height: 260px; overflow: auto; margin-top: 6px; }
+.salelist { max-height: 260px; overflow: auto; margin-top: 6px; overscroll-behavior: contain; } /* don't carry on scrolling the page */
+#salenote .note { margin: 6px 0 0; }
 .salelist td:first-child { white-space: normal; }
 .leaflet-container { font: inherit; }
 .ms { position: relative; }
@@ -193,6 +194,21 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
 .sq { display: block; border: 2px solid #fff; box-sizing: border-box; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
 .tag { font-size: 10px; font-weight: 600; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; color: var(--ink-2); margin-left: 4px; }
 .sch { margin-top: 10px; }
+/* area panel: one foldable section per topic */
+.asec { margin-top: 10px; }
+.asec > summary { display: flex; align-items: center; gap: 8px; padding: 8px 10px; cursor: pointer; list-style: none; border-radius: 8px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent); border: 1px solid var(--grid); }
+.asec > summary::-webkit-details-marker { display: none; }
+.asec > summary::after { content: ""; margin-left: auto; flex: none; width: 7px; height: 7px; border-right: 1.5px solid var(--ink-2);
+  border-bottom: 1.5px solid var(--ink-2); transform: rotate(45deg); transition: transform .15s; }
+.asec:not([open]) > summary::after { transform: rotate(-45deg); }
+.asec > summary:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.asec-ic { flex: none; display: inline-flex; }
+.asec-ic .lg-ic { width: 20px; height: 20px; border-radius: 5px; }
+.asec-t { font-weight: 600; font-size: 14px; flex: none; }
+.asec-s { font-size: 12px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asec-b { padding: 6px 2px 4px; }
+.asec-b > .sch:first-child, .asec-b > .deciles:first-child { margin-top: 0; }
 [hidden] { display: none !important; }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin: 6px 0 2px; }
 .seg button { font: inherit; font-size: 12px; background: var(--surface); color: var(--ink-2); border: 0; padding: 4px 10px; cursor: pointer; }
@@ -202,6 +218,34 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
 .salelist a.addr { color: var(--ink); text-decoration: underline; text-decoration-color: var(--axis); text-underline-offset: 2px; }
 .noise { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .noise i { width: 10px; height: 10px; border-radius: 2px; border: 1px solid var(--border); flex: none; }
+/* the popup scrolls inside itself even after sections are unfolded (Leaflet only sizes it on opening) */
+.school-pop { overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+.sheet .school-pop { max-height: none !important; overflow: visible; } /* on phones the bottom sheet scrolls instead */
+.psecs { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.psec > summary { display: flex; align-items: baseline; gap: 6px; cursor: pointer; list-style: none; padding: 5px 8px; border-radius: 6px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent); font-size: 12px; }
+.psec > summary::-webkit-details-marker { display: none; }
+.psec > summary::before { content: ""; flex: none; width: 6px; height: 6px; align-self: center; border-right: 1.5px solid var(--ink-2);
+  border-bottom: 1.5px solid var(--ink-2); transform: rotate(-45deg); transition: transform .15s; }
+.psec[open] > summary::before { transform: rotate(45deg); }
+.psec-t { font-weight: 600; flex: none; }
+.psec-s { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.psec-b { padding: 6px 4px 2px; }
+.psec-b .near { margin-top: 0; padding-top: 0; border-top: 0; }
+.psec-b .near h4 { display: none; }
+.psec-b .dl { margin-top: 0; }
+.stats { margin-top: 8px; display: flex; flex-direction: column; gap: 7px; }
+.stat-row { display: grid; grid-template-columns: 1fr; gap: 2px; font-size: 12px; }
+.stat-l { color: var(--ink-2); font-size: 11px; }
+.statbar { position: relative; height: 8px; border-radius: 4px; background: var(--grid); }
+.statbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+.statbar .avg, .avg-key { position: absolute; top: -3px; width: 2px; height: 14px; margin-left: -1px; background: var(--ink); border-radius: 1px; }
+.avg-key { position: relative; display: inline-block; top: 2px; margin: 0 4px 0 2px; }
+.stat-key { font-size: 11px; }
+.stats .sexbar { height: 8px; }
+.sexbar-row { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; font-size: 12px; margin-top: 6px; }
+.sexbar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--grid); min-width: 60px; }
+.sexbar i:first-child { background: #e87ba4; } .sexbar i:last-child { flex: 1; background: #2a78d6; }
 .eth { display: grid; grid-template-columns: 1fr 90px 38px; gap: 2px 6px; align-items: center; font-size: 11px; margin-top: 4px; }
 .eth .bar { height: 7px; border-radius: 2px; background: var(--grid); overflow: hidden; }
 .eth .bar b { display: block; height: 100%; background: var(--accent); }
@@ -236,6 +280,9 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
 .salelist a.sv:hover { text-decoration: underline; }
 .salelist a.addr:hover { color: var(--accent); text-decoration-color: currentColor; }
 .salelist td, .salelist th { white-space: nowrap; }
+/* column headings stay visible while the sales list scrolls (the list scrolls inside its own box) */
+.salelist th { position: sticky; top: 0; z-index: 2; background: var(--surface); box-shadow: inset 0 -1px 0 var(--grid); }
+.salelist th:first-child { left: 0; }
 .salelist td:first-child { white-space: normal; min-width: 150px; }
 .epc { display: inline-block; min-width: 16px; text-align: center; font-weight: 700; font-size: 11px; border-radius: 3px; color: #fff; padding: 0 3px; }
 .sch h3 { font-size: 13px; margin: 8px 0 4px; }
@@ -326,11 +373,13 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
         <optgroup label="Location">
           <option value="transit">Distance to train or tram stop</option>
           <option value="noisy">Road noise: homes at 55 dB or more</option>
+          <option value="flood">Flood risk: homes at medium or high risk</option>
         </optgroup>
       </select></label>
     <div class="lbl"><span id="l-schools">Schools on map</span><div class="ms" id="f-schools"></div></div>
     <div class="lbl"><span id="l-transport">Transport on map</span><div class="ms" id="f-transport"></div></div>
     <div class="lbl"><span id="l-noise">Road noise map</span><div class="ms" id="f-noise"></div></div>
+    <div class="lbl"><span id="l-flood">Flood risk map</span><div class="ms" id="f-flood"></div></div>
       </div>
     </details>
   </div>
@@ -346,6 +395,7 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
       <div class="slegend" id="slegend" hidden></div>
       <div class="slegend" id="tlegend" hidden></div>
       <div class="slegend" id="nlegend" hidden></div>
+      <div class="slegend" id="flegend" hidden></div>
     </div>
     <div class="side">
       <div class="card">
@@ -377,7 +427,7 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
     MHCLG English Indices of Deprivation 2025 · MHCLG Energy Performance of Buildings data (floor area, rooms, rating, build period; no EPC addresses are used on this page) ·
     ONS Postcode to OA (2021) to LSOA lookup and LSOA 2021 boundaries · House of Commons Library MSOA Names · OS Open UPRN ·
     DfE Get Information about Schools · DfE Schools, pupils and their characteristics (January 2026) · Ofsted inspection outcomes (31 August 2026) ·
-    DfT NaPTAN · DfT Bus Open Data Service timetables · Metrolink lines: © Transport for Greater Manchester, <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database Licence</a> · Defra strategic noise mapping, Round 4 (2021).<br>
+    DfT NaPTAN · DfT Bus Open Data Service timetables · Metrolink lines: © Transport for Greater Manchester, <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database Licence</a> · Defra strategic noise mapping, Round 4 (2021) · Environment Agency National Flood Risk Assessment (2025).<br>
     Contains HM Land Registry data © Crown copyright and database right 2026. This data is licensed under the Open Government Licence v3.0.
     Contains OS data © Crown copyright and database right 2026. Contains Royal Mail data © Royal Mail copyright and database right 2026.
     Source: Office for National Statistics licensed under the Open Government Licence v.3.0.
@@ -472,7 +522,7 @@ const ERAS = [["Pre-war", [0, 1, 2]], ["Post-war", [3, 4, 5, 6]], ["1990s–2000
 // Schools filter values: "P"/"S" (level), "State"/"Private" (funding), "g0"-"g5" (Ofsted colour category)
 const schoolFilterParts = v => ({ lv: v.filter(x => x === "P" || x === "S"), fu: v.filter(x => x === "State" || x === "Private"),
   gr: v.filter(x => /^g\d$/.test(x)).map(x => +x[1]) });
-const DEFAULTS = { hoods: [], pcs: [], lad: [], type: [], tenure: [], built: [], period: ["0"], metric: "price", schools: [], transport: [], bar: "price", priceMin: 0, priceMax: 0, noise: false };
+const DEFAULTS = { hoods: [], pcs: [], lad: [], type: [], tenure: [], built: [], period: ["0"], metric: "price", schools: [], transport: [], bar: "price", priceMin: 0, priceMax: 0, noise: false, flood: [] };
 const state = { ...DEFAULTS, selected: null };
 try {
   const saved = JSON.parse(localStorage.getItem("gm-filters-v2") || "{}");
@@ -568,6 +618,12 @@ F.noise = MultiSelect($("f-noise"), {
   summary: v => v.length ? "Shown" : "Hidden",
 });
 F.noise.set(state.noise ? ["on"] : [], false);
+F.flood = MultiSelect($("f-flood"), {
+  labelledBy: "l-flood", empty: "Hidden", onChange: v => { state.flood = v; save(); renderFlood(); updateSummaries(); },
+  groups: [{ options: [{ value: "rivers", label: "Rivers and sea" }, { value: "surface", label: "Surface water (heavy rain)" }] }],
+  summary: v => !v.length ? "Hidden" : v.length === 2 ? "Rivers, sea & surface water" : v[0] === "rivers" ? "Rivers and sea" : "Surface water",
+});
+F.flood.set(state.flood, false);
 for (const k of ["lad", "type", "tenure", "built", "period", "schools", "transport"]) F[k].set(state[k], false);
 $("f-metric").value = state.metric;
 
@@ -745,6 +801,7 @@ const gbpN = v => "£" + Math.round(v).toLocaleString("en-GB");
 const VALUE = {
   price: { label: "Median sold price", get: g => g.median, short: gbpK, long: gbp, round: 5000 },
   ppm: { label: "Median price per m²", get: g => g.ppmMed, short: gbpN, long: v => v == null ? "–" : gbpN(v) + "/m²", round: 50 },
+  flood: { label: "Homes sold at medium or high flood risk", get: (g, a) => a.flood, short: v => Math.round(v) + "%", long: v => v == null ? "–" : v + "%", round: 5 },
   noisy: { label: "Homes sold at 55 dB+ road noise", get: (g, a) => a.noisy, short: v => Math.round(v) + "%", long: v => v == null ? "–" : v + "%", round: 5 },
   transit: { label: "Distance to nearest train or tram stop", get: (g, a) => a.tr ? a.tr.rt : null, short: v => (v / 1000).toFixed(1) + " km",
     long: v => v == null ? "–" : km(v), round: 100 },
@@ -767,7 +824,7 @@ function styleLayer(layer) {
     weight: sel ? 2.5 : 0.4, color: sel ? css("--ink") : css("--surface") });
   if (sel) layer.bringToFront();
 }
-const METRIC_LABEL = { noisy: "Share of homes sold with road noise of 55 dB or more", transit: "Distance to nearest train or tram stop", price: "Median sold price", ppm: "Median price per m²", size: "Median floor area", imd: "Overall deprivation decile (IMD)", income: "Income deprivation decile",
+const METRIC_LABEL = { flood: "Share of homes sold at medium or high flood risk (rivers, sea or surface water)", noisy: "Share of homes sold with road noise of 55 dB or more", transit: "Distance to nearest train or tram stop", price: "Median sold price", ppm: "Median price per m²", size: "Median floor area", imd: "Overall deprivation decile (IMD)", income: "Income deprivation decile",
   employment: "Employment deprivation decile", education: "Education & skills deprivation decile", health: "Health & disability deprivation decile",
   crime: "Crime deprivation decile", housing: "Barriers to housing decile", environment: "Living environment decile" };
 function hoverHtml(i) { return tipArea(i); }
@@ -978,6 +1035,22 @@ function tenureMix(idx) {
   idx.forEach(k => { lh += S.l[k]; if (S.t[k] !== 3) { houses++; lhHouse += S.l[k]; } });
   return `Leasehold: ${Math.round(lh / idx.length * 100)}% of sales` + (houses ? ` (${Math.round(lhHouse / houses * 100)}% of houses)` : "");
 }
+// Area panel sections: open/closed choice is remembered across areas and visits
+let secOpen = {};
+try { secOpen = JSON.parse(localStorage.getItem("gm-area-sections") || "{}"); } catch (e) {}
+const SEC_ICON = {
+  overview: () => `<span class="lg-ic" style="background:#eb6834"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.5 11.2h2.8V21h5v-5.8h3.4V21h5v-9.8h2.8z" fill="#fff"/></svg></span>`,
+  deprivation: () => `<span class="lg-ic" style="background:#c43b3b"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="12" width="4" height="8" rx="1" fill="#fff"/><rect x="10" y="7" width="4" height="13" rx="1" fill="#fff"/><rect x="16" y="3" width="4" height="17" rx="1" fill="#fff"/></svg></span>`,
+  transport: () => legendIcon("train", "#6250d6"),
+  schools: () => legendIcon("school", "#2fa83a"),
+  sales: () => `<span class="lg-ic" style="background:#2a78d6"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v3H4zM4 10.5h16v3H4zM4 16h16v3H4z" fill="#fff"/></svg></span>`,
+};
+function section(id, title, summary, body) {
+  if (!body) return "";
+  return `<details class="asec" data-sec="${id}"${secOpen[id] === false ? "" : " open"}>
+    <summary><span class="asec-ic">${SEC_ICON[id]()}</span><span class="asec-t">${title}</span><span class="asec-s">${summary}</span></summary>
+    <div class="asec-b">${body}</div></details>`;
+}
 function renderArea() {
   const i = state.selected, box = $("area");
   if (i == null) { updateHouses(); box.innerHTML = `<h2>Neighbourhood</h2><p class="empty">Select an area on the map or a dot in the chart.</p>`; return; }
@@ -985,7 +1058,8 @@ function renderArea() {
   const typeCount = [0, 0, 0, 0, 0]; g.idx.forEach(k => typeCount[S.t[k]]++);
   box.innerHTML = `<div class="row"><h2>${a.hood || a.name}</h2><button class="link" id="clear-area">Clear</button></div>
     <div class="note">${a.name} · ${a.lad} · ${a.code} · IMD rank ${a.rank.toLocaleString("en-GB")} of 33,755</div>
-    <div class="row" style="margin-top:8px"><div><div class="note">Median price</div><div style="font-size:20px;font-weight:600">${gbp(g.median)}</div></div>
+    ${section("overview", "Overview", `${gbp(g.median)} median · ${g.prices.length} sales`, `
+    <div class="row" style="margin-top:2px"><div><div class="note">Median price</div><div style="font-size:20px;font-weight:600">${gbp(g.median)}</div></div>
       <div style="text-align:right"><div class="note">Sales in period</div><div style="font-size:20px;font-weight:600">${g.prices.length}</div></div></div>
     ${g.ppm.length ? `<div class="row" style="margin-top:6px"><div><div class="note">Median per m²</div><div style="font-size:16px;font-weight:600">${VALUE.ppm.long(g.ppmMed)}</div></div>
       <div style="text-align:right"><div class="note">Median floor area</div><div style="font-size:16px;font-weight:600">${VALUE.size.long(g.sizeMed)}</div></div></div>
@@ -993,23 +1067,30 @@ function renderArea() {
     <div class="note">${typeCount.map((c, k) => c ? `${TYPE_NAMES[k]} ${c}` : "").filter(Boolean).join(" · ") || "No sales for this selection"}</div>
     ${g.idx.length ? `<div class="note">${tenureMix(g.idx)}</div>` : ""}
     ${a.noisy != null ? `<div class="note">Road noise: ${a.noisy}% of homes sold are at 55 dB or more${noiseMix(g.idx)}</div>` : ""}
+    ${a.flood != null ? `<div class="note">Flood risk: ${a.flood}% of homes sold are at medium or high risk (rivers, sea or surface water)</div>` : ""}`)}
+    ${section("deprivation", "Deprivation", `IMD decile ${a.imd} of 10 · rank ${a.rank.toLocaleString("en-GB")}`, `
     <div class="deciles">${DOM_ROWS.map(([k, label]) => `<span>${label}</span><span class="dbar" title="Decile ${a[k]}">${Array.from({ length: 10 }, (_, d) => `<i style="${d < a[k] ? `background:${DECILE[a[k] - 1]}` : ""}"></i>`).join("")}<b style="margin-left:4px;width:16px;text-align:right">${a[k]}</b></span>`).join("")}</div>
-    <div class="note">Deciles: 1 = most deprived 10% in England</div>
-    ${transportHtml(a)}
-    ${schoolsHtml(a)}
-    <h3 style="font-size:13px;margin:12px 0 0">Sales</h3>
-    <div class="salelist" id="salelist"><p class="note">Loading sales…</p></div>`;
+    <div class="note">Deciles: 1 = most deprived 10% in England</div>`)}
+    ${section("transport", "Public transport", transportSummary(a), transportHtml(a))}
+    ${section("schools", "Nearest schools", schoolsSummary(a), schoolsHtml(a))}
+    ${section("sales", "Sales", `${g.idx.length.toLocaleString("en-GB")} in the selected period`, `<div class="salelist" id="salelist"><p class="note">Loading sales…</p></div><div id="salenote"></div>`)}`;
+  box.querySelectorAll("details.asec").forEach(d => d.addEventListener("toggle", () => {
+    secOpen[d.dataset.sec] = d.open; try { localStorage.setItem("gm-area-sections", JSON.stringify(secOpen)); } catch (e) {}
+  }));
   $("clear-area").onclick = () => { state.selected = null; geoLayer.eachLayer(styleLayer); renderArea(); renderScatter(); renderTrend(); };
   loadAddresses().then(() => {
     if (state.selected !== i) return;
     const rows = g.idx.slice().sort((x, y) => S.d[y] - S.d[x]);
-    $("salelist").innerHTML = rows.length ? `<table><tr><th>Address</th><th>Type</th><th>Tenure</th><th title="Total floor area from the EPC">Size</th><th title="Habitable rooms (bedrooms + living rooms) from the EPC">Rooms</th><th>EPC</th><th>Built</th><th title="Road traffic noise at the home (Lden, Defra 2021 modelling)">Road noise</th><th>Date</th><th>Price</th><th>£/m²</th></tr>${rows.map(k => `<tr data-k="${k}">
+    $("salelist").innerHTML = rows.length ? `<table><tr><th>Address</th><th>Type</th><th>Tenure</th><th title="Total floor area from the EPC">Size</th><th title="Habitable rooms (bedrooms + living rooms) from the EPC">Rooms</th><th>EPC</th><th>Built</th><th title="Road traffic noise at the home (Lden, Defra 2021 modelling)">Road noise</th><th title="Flood risk at the home's location (Environment Agency, 2025)">Flood risk</th><th>Date</th><th>Price</th><th>£/m²</th></tr>${rows.map(k => `<tr data-k="${k}">
       <td><a class="addr" href="${mapsUrl(window.GM_ADDR[k])}" target="_blank" rel="noopener" title="Open in Google Maps">${esc(window.GM_ADDR[k])}</a>${svLink(k)}${window.GM_LL && window.GM_LL.lat[k] ? ` <button type="button" class="pin" data-house="${k}" title="Show this house on the map">Map</button>` : ""}${S.n[k] ? " <span class='note'>(new)</span>" : ""}</td><td>${TYPE_NAMES[S.t[k]]}</td><td>${S.l[k] ? "Leasehold" : "Freehold"}</td>
       <td>${S.f[k] ? S.f[k] + " m²" : "–"}</td><td>${S.r[k] || "–"}</td><td>${epcBadge(S.e[k])}</td>
-      <td>${S.g[k] >= 0 ? bandLabel(S.g[k]) : "–"}</td><td>${noiseChip(S.z[k])}</td>
+      <td>${S.g[k] >= 0 ? bandLabel(S.g[k]) : "–"}</td><td>${noiseChip(S.z[k])}</td><td>${floodText(k) || (window.GM_LL && window.GM_LL.lat[k] ? FLOOD_VERY_LOW : "–")}</td>
       <td>${fmtDate(S.d[k])}</td><td>${gbp(S.p[k])}</td><td>${S.f[k] ? gbpN(S.p[k] / S.f[k]) : "–"}</td></tr>`).join("")}</table>
-      <p class="note">Size, rooms, EPC rating and build period come from the home's Energy Performance Certificate; "–" means no certificate could be matched. Rooms are habitable rooms (bedrooms plus living rooms), not bedrooms. Tenure is from the Land Registry; it doesn't say how many years are left on a lease. Road noise is Defra's modelled road-traffic level for 2021 (Lden: a 24-hour average weighted for evening and night) at the home's 10 m square; 55 dB is the level England reports as significant.${unplaced(rows)}</p>` : `<p class="note">No sales match the filters.</p>`;
+      <p class="note">Size, rooms, EPC rating and build period come from the home's Energy Performance Certificate; "–" means no certificate could be matched. Rooms are habitable rooms (bedrooms plus living rooms), not bedrooms. Tenure is from the Land Registry; it doesn't say how many years are left on a lease. Flood risk is the Environment Agency's 2025 assessment at the home's 10 m square, from rivers and sea and from surface water (heavy rain); "Very low (outside mapped areas)" means the home is outside every mapped risk zone, which the Environment Agency treats as very low risk (under 0.1% a year) from rivers, sea and surface water; other sources such as groundwater, sewers or burst mains are not covered. Road noise is Defra's modelled road-traffic level for 2021 (Lden: a 24-hour average weighted for evening and night) at the home's 10 m square; 55 dB is the level England reports as significant.${unplaced(rows)}</p>` : `<p class="note">No sales match the filters.</p>`;
     updateHouses();
+    // the explanation goes below the scrolling list, so scrolling stops at the last sale
+    const note = $("salelist").querySelector("table") && $("salelist").querySelector(":scope > p.note");
+    if (note) $("salenote").replaceChildren(note);
   }).catch(() => { $("salelist").innerHTML = `<p class="note">Couldn't load addresses.js.</p>`; });
 }
 
@@ -1035,6 +1116,7 @@ function saleCard(k, withName) {
       ${fact("EPC rating", S.e[k] >= 0 ? epcBadge(S.e[k]) : "")}
       ${fact("Built", S.g[k] >= 0 ? bandLabel(S.g[k]) : "")}
       ${fact("Road noise", S.z[k] >= 0 ? noiseChip(S.z[k]) : "")}
+      ${fact("Flood risk", floodText(k) || (window.GM_LL && window.GM_LL.lat[k] ? FLOOD_VERY_LOW : ""))}
     </div>
     ${!S.f[k] ? `<div class="note">No Energy Performance Certificate matched, so size, rooms and rating are unknown.</div>` : ""}
   </div>`;
@@ -1354,26 +1436,103 @@ const schoolMarkers = SC.map(s => {
   const size = schoolSize(s, map.getZoom());
   const m = L.marker([s.lat, s.lon], { pane: "schools", icon: badgeIcon(s.sector === "Private" ? "cap" : "school", GRADE[s.cat].color, size), keyboard: false });
   m.bindTooltip(() => `<b>${esc(s.name)}</b>${sectorTag(s)}<div class="note">${PHASE[s.phase]}${s.ages ? ` · ages ${s.ages}` : ""} · ${esc(s.type)}</div>${gradeHtml(s)}${s.date ? ` <span class="note">(${fmtISO(s.date)})</span>` : ""}`, { direction: "top", offset: [0, -size / 2] });
-  m.bindPopup(() => schoolPopup(s));
+  m.bindPopup(() => schoolPopup(s), { maxWidth: 300, minWidth: 250, maxHeight: popupMaxH() });
   return m;
 });
 const pupilCount = s => (s.census && s.census.pupils) || s.pupils;
 // Pupil numbers and make-up from the January 2026 school census (state schools; private schools report totals only)
+// Girls / boys split from the school census, as a two-part bar with percentages
+function sexHtml(c) {
+  const g = c.girls, b = c.boys; if (g == null || b == null || g + b === 0) return "";
+  if (!g || !b) { // single-sex school: a full bar in that colour, 100%
+    const girls = g > 0, n = girls ? g : b;
+    return `<div class="stat-row" title="${n.toLocaleString("en-GB")} ${girls ? "girls" : "boys"} (school census, January 2026)"><span class="stat-l">Girls / boys</span>
+      <span class="sexbar"><i style="width:100%;flex:none;background:${girls ? "#e87ba4" : "#2a78d6"}"></i></span>
+      <span class="stat-v"><b>100%</b> ${girls ? "girls" : "boys"} (${n.toLocaleString("en-GB")}) · ${girls ? "girls" : "boys"}-only school</span></div>`;
+  }
+  const pg = g / (g + b) * 100;
+  return `<div class="stat-row" title="${g.toLocaleString("en-GB")} girls, ${b.toLocaleString("en-GB")} boys (school census, January 2026)"><span class="stat-l">Girls / boys</span>
+    <span class="sexbar"><i style="width:${pg.toFixed(1)}%"></i><i></i></span>
+    <span class="stat-v"><b>${Math.round(pg)}%</b> girls (${g.toLocaleString("en-GB")}) · <b>${100 - Math.round(pg)}%</b> boys (${b.toLocaleString("en-GB")})</span></div>`;
+}
+// Local averages (state schools in the data, weighted by pupils), per phase, for comparison markers
+const LOCAL_AVG = (() => {
+  const out = {};
+  for (const ph of ["P", "S"]) {
+    let w = 0, fsm = 0, eal = 0, we = 0;
+    for (const x of SC) {
+      const c = x.census; if (x.sector !== "State" || x.phase !== ph || !c || !c.pupils) continue;
+      if (c.fsm != null) { w += c.pupils; fsm += c.fsm * c.pupils; }
+      if (c.eal != null) { we += c.pupils; eal += c.eal * c.pupils; }
+    }
+    out[ph] = { fsm: w ? fsm / w : null, eal: we ? eal / we : null };
+  }
+  return out;
+})();
+const oneIn = p => p >= 45 ? "about half" : p >= 30 ? `about 1 in ${Math.round(100 / p)}` : p >= 2 ? `about 1 in ${Math.round(100 / p)}` : "very few";
+function compareTxt(p, avg) {
+  if (avg == null) return "";
+  const d = p - avg;
+  return Math.abs(d) < 3 ? "about average" : d > 0 ? "above average" : "below average";
+}
+// One labelled bar: label, a filled share (0-100), the text after it, an optional average marker, and a hover explanation
+function statBar(label, pct, text, avg, color, tip) {
+  return `<div class="stat-row" title="${esc(tip)}"><span class="stat-l">${label}</span>
+    <span class="statbar"><i style="width:${Math.min(100, pct).toFixed(1)}%;background:${color}"></i>${avg != null ? `<b class="avg" style="left:${Math.min(100, avg).toFixed(1)}%"></b>` : ""}</span>
+    <span class="stat-v">${text}</span></div>`;
+}
 function pupilsHtml(s) {
   const c = s.census || {}, n = pupilCount(s);
   if (!n) return "";
-  const pct = v => v == null ? null : (v < 10 ? v.toFixed(1) : Math.round(v)) + "%";
-  const facts = [`<b>${n.toLocaleString("en-GB")}</b> pupils${s.capacity ? ` (capacity ${s.capacity.toLocaleString("en-GB")})` : ""}`,
-    c.fsm != null && `free school meals ${pct(c.fsm)}`, c.eal != null && `first language not English ${pct(c.eal)}`].filter(Boolean).join(" · ");
-  let eth = "";
-  if (c.eth && c.eth.length) {
-    const top = c.eth.slice(0, 6), rest = c.eth.slice(6).reduce((t, x) => t + x[1], 0);
-    const rows = top.concat(rest >= 0.5 ? [["Other groups", rest]] : []);
-    eth = `<div class="note" style="margin-top:6px">Ethnic groups of pupils (school census, Jan 2026)</div>
-      <div class="eth">${rows.map(([g, v]) => `<span>${esc(g)}</span><span class="bar"><b style="width:${Math.min(100, v)}%"></b></span><span>${pct(v)}</span>`).join("")}</div>`;
-  }
-  return `<div style="margin-top:6px;font-size:12px">${facts}</div>${eth}`;
+  const avg = LOCAL_AVG[s.phase] || LOCAL_AVG.S, kind = s.phase === "P" ? "primary" : "secondary";
+  const rows = [];
+  if (s.capacity) {
+    const full = n / s.capacity * 100, over = n - s.capacity;
+    rows.push(statBar("Places filled", full,
+      over > 0 ? `<b>${n.toLocaleString("en-GB")}</b> pupils · <b>${over.toLocaleString("en-GB")} over</b> its ${s.capacity.toLocaleString("en-GB")} places`
+               : `<b>${n.toLocaleString("en-GB")}</b> of ${s.capacity.toLocaleString("en-GB")} places · ${Math.round(full)}% full`,
+      null, over > 0 ? "#ec835a" : "#2a78d6",
+      "Pupils on roll (school census, January 2026) against the school's capacity (DfE register). The pupil count includes nursery children, who capacity usually doesn't cover, so some primaries look over capacity."));
+  } else rows.push(`<div class="stat-row"><span class="stat-l">Pupils</span><span></span><span class="stat-v"><b>${n.toLocaleString("en-GB")}</b></span></div>`);
+  if (c.fsm != null && s.sector === "State") rows.push(statBar("Free school meals", c.fsm,
+    `<b>${Math.round(c.fsm)}%</b> of pupils (${oneIn(c.fsm)}) · ${compareTxt(c.fsm, avg.fsm)}`, avg.fsm, "#6250d6",
+    `Pupils eligible for free school meals because their family is on a low income (mainly Universal Credit with low earnings). The usual measure of disadvantage. The mark shows the average for ${kind} schools here: ${Math.round(avg.fsm)}%.`));
+  if (c.eal != null && s.sector === "State") rows.push(statBar("First language not English", c.eal,
+    `<b>${Math.round(c.eal)}%</b> of pupils (${oneIn(c.eal)}) · ${compareTxt(c.eal, avg.eal)}`, avg.eal, "#1baf7a",
+    `Pupils whose first language (the one they were first exposed to at home) is not English. It says nothing about how well they speak English now. The mark shows the average for ${kind} schools here: ${Math.round(avg.eal)}%.`));
+  return `<div class="stats">${rows.join("")}${sexHtml(c)}
+    ${(c.fsm != null || c.eal != null) && s.sector === "State" ? `<div class="note stat-key"><b class="avg-key"></b> average for ${kind} schools in Greater Manchester &amp; Cheshire</div>` : ""}</div>`;
 }
+function ethnicHtml(s) {
+  const c = s.census || {}; if (!c.eth || !c.eth.length) return "";
+  const pct = v => (v < 10 ? v.toFixed(1) : Math.round(v)) + "%";
+  const top = c.eth.slice(0, 6), rest = c.eth.slice(6).reduce((t, x) => t + x[1], 0);
+  const rows = top.concat(rest >= 0.5 ? [["Other groups", rest]] : []);
+  return `<div class="eth">${rows.map(([g, v]) => `<span>${esc(g)}</span><span class="bar"><b style="width:${Math.min(100, v)}%"></b></span><span>${pct(v)}</span>`).join("")}</div>
+    <div class="note" style="margin-top:3px">School census, January 2026</div>`;
+}
+// popups never taller than the map (minus room for the pointer); longer content scrolls inside
+function popupMaxH() { return Math.max(220, ($("map").clientHeight || 500) - 70); } // a declaration: used before this line runs
+// Foldable sections inside popups (schools); open/closed is remembered per section
+let popOpen = {};
+try { popOpen = JSON.parse(localStorage.getItem("gm-popup-sections") || "{}"); } catch (e) {}
+const popSec = (id, title, summary, body) => !body ? "" : `<details class="psec" data-psec="${id}"${popOpen[id] ? " open" : ""}>
+  <summary><span class="psec-t">${title}</span>${summary ? `<span class="psec-s">${summary}</span>` : ""}</summary><div class="psec-b">${body}</div></details>`;
+// Save a section's state only when the user clicks its header. (Listening to "toggle" also caught the
+// toggles the browser fires for sections created already open, and re-rendering on those looped.)
+document.addEventListener("click", e => {
+  const sum = e.target.closest("details.psec > summary"); if (!sum) return;
+  const d = sum.parentElement;
+  setTimeout(() => { // after the browser has opened/closed it
+    popOpen[d.dataset.psec] = d.open; try { localStorage.setItem("gm-popup-sections", JSON.stringify(popOpen)); } catch (er) {}
+    // the popup changed size: re-measure and re-position it WITHOUT rebuilding its content
+    // (Popup.update() would re-render the HTML and lose what was just opened), then pan it into view
+    if (openPopup && d.closest(".leaflet-popup")) {
+      openPopup._updateLayout(); openPopup._updatePosition(); if (openPopup._adjustPan) openPopup._adjustPan();
+    }
+  }, 0);
+});
+let openPopup = null;
 function schoolDetailsHtml(s) {
   const rows = [
     ["Head", [s.headteacher, s.headRole && s.headRole !== "Headteacher" ? `(${s.headRole})` : ""].filter(Boolean).join(" ")],
@@ -1397,15 +1556,21 @@ function schoolPopup(s) {
     s.web ? `<a href="${esc(webUrl(s.web))}" target="_blank" rel="noopener">School website ↗</a>` : "",
     `<a href="${giasUrl(s)}" target="_blank" rel="noopener">DfE record ↗</a>`,
   ].filter(Boolean).join(" · ");
-  return `<b>${esc(s.name)}</b>${sectorTag(s)}<div class="note">${esc(s.type)}</div><div class="note">${facts}</div>
-    <div style="margin:6px 0">${gradeHtml(s)}</div>
-    <div class="note">${s.scheme ? `${esc(s.scheme)}, ${fmtISO(s.date)}` : s.insp === "ISI" ? "Inspected by the Independent Schools Inspectorate, which doesn't publish grades" : "No inspection on record"}</div>
-    ${s.grades.length ? `<table>${s.grades.map(([k, v]) => `<tr><td>${esc(k)}</td><td><b>${esc(v)}</b></td></tr>`).join("")}</table>` : ""}
-    ${s.later ? `<div class="note">Later ungraded visit (${fmtISO(s.later[0])}): ${esc(s.later[1])}</div>` : ""}
+  const inspWhen = s.scheme ? `${esc(s.scheme)}, ${fmtISO(s.date)}` : s.insp === "ISI" ? "Inspected by the Independent Schools Inspectorate, which doesn't publish grades" : "No inspection on record";
+  const inspBody = (s.grades.length ? `<table>${s.grades.map(([k, v]) => `<tr><td>${esc(k)}</td><td><b>${esc(v)}</b></td></tr>`).join("")}</table>` : "")
+    + (s.later ? `<div class="note">Later ungraded visit (${fmtISO(s.later[0])}): ${esc(s.later[1])}</div>` : "");
+  const c = s.census || {};
+  return `<div class="school-pop" style="max-height:${popupMaxH()}px"><b>${esc(s.name)}</b>${sectorTag(s)}<div class="note">${esc(s.type)}</div><div class="note">${facts}</div>
+    <div style="margin:6px 0 2px">${gradeHtml(s)}</div>
+    <div class="note">${inspWhen}</div>
     ${pupilsHtml(s)}
-    ${schoolDetailsHtml(s)}
-    ${nearSalesHtml(s.lat, s.lon, 1000)}
-    <div style="margin-top:6px">${links}</div>`;
+    <div class="psecs">
+      ${popSec("inspection", "Inspection details", s.grades.length ? `${s.grades.length} areas graded` : "", inspBody)}
+      ${popSec("ethnicity", "Ethnic groups of pupils", c.eth && c.eth.length ? `largest: ${esc(c.eth[0][0])} ${Math.round(c.eth[0][1])}%` : "", ethnicHtml(s))}
+      ${popSec("info", "School information", esc([s.headteacher, s.phone].filter(Boolean).join(" · ")), schoolDetailsHtml(s))}
+      ${popSec("nearby", "Homes sold within 1 km", "", nearSalesHtml(s.lat, s.lon, 1000))}
+    </div>
+    <div style="margin-top:6px">${links}</div></div>`;
 }
 // Schools filter: within "Level" and within "Funding", nothing ticked means all; nothing ticked at all hides schools.
 function schoolVisible(s) {
@@ -1427,7 +1592,7 @@ function schoolsHtml(a) {
     return `<div class="sch-row"><span><a href="#" data-school="${j}">${esc(s.name)}</a>${s.sector === "Private" ? ` <span class="note">${PHASE[s.phase]}${s.ages ? `, ${s.ages}` : ""}</span>` : ""}${pupilCount(s) ? ` <span class="note">· ${pupilCount(s).toLocaleString("en-GB")} pupils</span>` : ""}</span><span class="note">${km(d)}</span>
       <span>${gradeHtml(s)}</span><span class="note">${fmtISO(s.date)}</span></div>`; };
   const pick = f => a.sch.filter(([j]) => f(SC[j])).map(row).join("") || `<p class="note">None nearby.</p>`;
-  return `<div class="sch"><h3 style="font-size:13px;margin:12px 0 0">Nearest schools</h3>
+  return `<div class="sch">
     <div class="note">Straight-line distance from the area's centre. Not official catchment areas: check the council's admissions criteria.</div>
     <h3>State primary</h3>${pick(s => s.sector === "State" && s.phase === "P")}
     <h3>State secondary</h3>${pick(s => s.sector === "State" && s.phase === "S")}
@@ -1506,6 +1671,35 @@ const noiseOverlay = L.tileLayer.wms("https://environment.data.gov.uk/geoservice
   attribution: "Road noise © Defra (Round 4, 2021)", pane: "noise", maxZoom: 18 });
 map.createPane("noise").style.zIndex = 420; // above neighbourhood colours, below stops and schools
 map.getPane("noise").style.pointerEvents = "none";
+// ---------- flood risk overlays (Environment Agency, National Flood Risk Assessment 2025)
+const FLOOD_WMS = {
+  rivers: ["https://environment.data.gov.uk/geoservices/datasets/96ab4342-82c1-4095-87f1-0082e8d84ef1/wms", "rofrs_4band"],
+  surface: ["https://environment.data.gov.uk/geoservices/datasets/b5aaa28d-6eb9-460e-8d6f-43caa71fbe0e/wms", "rofsw"],
+};
+map.createPane("flood").style.zIndex = 415; // above neighbourhood colours, below noise, stops and schools
+map.getPane("flood").style.pointerEvents = "none";
+const floodLayers = Object.fromEntries(Object.entries(FLOOD_WMS).map(([k, [url, layer]]) => [k, L.tileLayer.wms(url, {
+  layers: layer, format: "image/png", transparent: true, opacity: 0.7, version: "1.3.0", pane: "flood", maxZoom: 18,
+  attribution: "Flood risk © Environment Agency (NaFRA 2025)" })]));
+// Outside every mapped zone on both maps: the Environment Agency's "very low" (under 0.1% a year)
+const FLOOD_VERY_LOW = `<span class="noise" title="Outside all of the Environment Agency's mapped flood risk zones (rivers, sea and surface water): very low risk, under 0.1% chance a year. Groundwater, reservoirs, sewers and burst mains are not covered."><i style="background:var(--surface)"></i>Very low <span class="note">(outside mapped areas)</span></span>`;
+const floodChip = b => b >= 0 ? `<span class="noise"><i style="background:${D.floodColors[b]}"></i>${D.floodBands[b]}</span>` : "";
+function floodText(k) { // the home's flood risk, both sources
+  const r = S.fr ? S.fr[k] : -1, w = S.fs ? S.fs[k] : -1;
+  if (r < 0 && w < 0) return "";
+  return [r >= 0 ? `${floodChip(r)} <span class="note">rivers/sea</span>` : "", w >= 0 ? `${floodChip(w)} <span class="note">surface water</span>` : ""].filter(Boolean).join("<br>");
+}
+function renderFlood() {
+  for (const k of Object.keys(floodLayers)) {
+    const on = state.flood.includes(k);
+    if (on && !map.hasLayer(floodLayers[k])) floodLayers[k].addTo(map);
+    if (!on && map.hasLayer(floodLayers[k])) map.removeLayer(floodLayers[k]);
+  }
+  $("flegend").hidden = !state.flood.length;
+  $("flegend").innerHTML = `<b>Flood risk${state.flood.length === 1 ? (state.flood[0] === "rivers" ? " (rivers and sea)" : " (surface water)") : ""}:</b>`
+    + D.floodBands.map((b, k) => `<span class="noise"><i style="background:${D.floodColors[k]}"></i>${b}</span>`).join("")
+    + `<span>chance of flooding each year: high over 3.3%, medium 1–3.3%, low 0.1–1%, very low under 0.1%</span>`;
+}
 function renderNoise() {
   const on = !!state.noise;
   if (typeof updateSummaries === "function" && F.noise) updateSummaries();
@@ -1549,10 +1743,19 @@ const nearestStation = a => {
   const [rj, rd] = a.tr.r, [tj, td] = a.tr.t;
   return rd <= td ? { name: ST.name[rj] + " (train)", d: rd } : { name: ST.name[tj] + " (tram)", d: td };
 };
+function transportSummary(a) {
+  if (!a.tr) return "";
+  return [`train ${km(a.tr.r[1])}`, a.tr.t[1] <= 15000 ? `tram ${km(a.tr.t[1])}` : "", `${a.tr.b400} bus stops within 400 m`].filter(Boolean).join(" · ");
+}
+function schoolsSummary(a) {
+  if (!a.sch || !a.sch.length) return "";
+  const near = f => { const x = a.sch.find(([j]) => f(SC[j])); return x ? km(x[1]) : "–"; };
+  return `primary ${near(s => s.sector === "State" && s.phase === "P")} · secondary ${near(s => s.sector === "State" && s.phase === "S")} · private ${near(s => s.sector === "Private")}`;
+}
 function transportHtml(a) {
   if (!a.tr) return "";
   const row = ([j, d], label) => `<div class="sch-row"><span><a href="#" data-stop="${j}">${esc(ST.name[j])}</a> <span class="note">${label}</span></span><span class="note">${km(d)}</span></div>`;
-  return `<div class="sch"><h3 style="font-size:13px;margin:12px 0 0">Public transport</h3>
+  return `<div class="sch">
     <div class="note">Straight-line distance from the area's centre.</div>
     ${row(a.tr.r, "train station")}
     ${a.tr.t[1] <= 15000 ? row(a.tr.t, "Metrolink tram stop") : ""}
@@ -1587,6 +1790,8 @@ function renderLabels() {
 map.on("moveend zoomend", renderLabels);
 
 // bottom sheet wiring: Leaflet popups (houses, schools) are hidden on phones and shown in the sheet instead
+map.on("popupopen", e => { openPopup = e.popup; });
+map.on("popupclose", e => { if (openPopup === e.popup) openPopup = null; });
 map.on("popupopen", e => {
   const content = e.popup.getElement().querySelector(".leaflet-popup-content");
   if (compact()) { showSheet(content.innerHTML); fillNear($("sheet-body")); fillLines($("sheet-body")); } else { fillNear(content); fillLines(content); }
@@ -1605,7 +1810,7 @@ function updateSummaries() {
     state.built.length ? "built " + F.built.label() : "", state.priceMin || state.priceMax ? priceLabel() : "", F.period.label()];
   $("sum-filters").textContent = f.filter(Boolean).join(" · ");
   const sel = $("f-metric"), metric = sel.options[sel.selectedIndex].text.replace(/^\s*↳\s*/, "").replace(/\s*\(.*\)$/, "");
-  const l = ["Colour: " + metric, state.schools.length ? "Schools" : "", state.transport.length ? "Transport" : "", state.noise ? "Road noise" : ""];
+  const l = ["Colour: " + metric, state.schools.length ? "Schools" : "", state.transport.length ? "Transport" : "", state.noise ? "Road noise" : "", state.flood.length ? "Flood risk" : ""];
   $("sum-layers").textContent = l.filter(Boolean).join(" · ");
 }
 
@@ -1627,7 +1832,7 @@ function render() {
   geoLayer.eachLayer(styleLayer);
   const ladKey = state.lad.slice().sort().join("|") + "#" + state.hoods.slice().sort().join("|") + "#" + state.pcs.slice().sort().join("|");
   if (ladKey !== lastLad) { lastLad = ladKey; fitScope(); }
-  renderLabels(); renderLegend(); renderSchools(); renderStops(); renderNoise(); updateSummaries(); renderHoodChips(); renderTrend(); renderTiles(); renderBars(); renderScatter(); renderArea();
+  renderLabels(); renderLegend(); renderSchools(); renderStops(); renderNoise(); renderFlood(); updateSummaries(); renderHoodChips(); renderTrend(); renderTiles(); renderBars(); renderScatter(); renderArea();
 }
 render();
 })();

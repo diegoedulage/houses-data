@@ -227,7 +227,7 @@ def step_schools():
 
 
 def step_census():
-    """DfE school census: ethnicity, free school meals, first language and totals per school."""
+    """DfE school census: ethnicity, free school meals, first language, totals and girls/boys per school."""
     f = next((RAW / "schools").glob("census_school_level_*.csv*"), None)
     if not f or not (EXT / "schools" / "gias.parquet").exists():
         return False
@@ -238,8 +238,9 @@ def step_census():
     for c in pd.read_csv(f, dtype=str, chunksize=2_000_000,
                          usecols=["school_laestab", "attendance_pattern", "sex", "breakdown_topic", "breakdown",
                                   "pupil_count", "pupil_percent"]):
-        parts.append(c[c.school_laestab.isin(want) & c.breakdown_topic.isin(keep)
-                       & (c.attendance_pattern == "Total") & (c.sex == "Total")])
+        # all topics for all pupils, plus the girls and boys totals (topic "Total" split by sex)
+        parts.append(c[c.school_laestab.isin(want) & c.breakdown_topic.isin(keep) & (c.attendance_pattern == "Total")
+                       & ((c.sex == "Total") | ((c.breakdown_topic == "Total") & c.sex.isin(["Female", "Male"])))])
     write(pd.concat(parts, ignore_index=True), "schools/census.parquet")
     return True
 
@@ -323,9 +324,21 @@ def step_lines():
     return True
 
 
+def step_flood():
+    """Environment Agency flood risk map tiles (palette PNGs from fetch_flood.py), copied as they are."""
+    tiles = sorted((RAW / "flood").glob("*_*_*.png"))
+    if not tiles:
+        return False
+    (EXT / "flood").mkdir(parents=True, exist_ok=True)
+    for t in tiles:
+        shutil.copyfile(t, EXT / "flood" / t.name)
+    print(f"  flood/: {len(tiles)} tiles copied")
+    return True
+
+
 STEPS = {"lookup": step_lookup, "geo": step_geo, "iod": step_iod, "ppd": step_ppd, "epc": step_epc,
          "uprn": step_uprn, "schools": step_schools, "census": step_census, "naptan": step_naptan, "lines": step_lines,
-         "noise": step_noise}
+         "noise": step_noise, "flood": step_flood}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

@@ -99,6 +99,8 @@ PY
 rm -rf "$tmp"
 # Defra road noise map (Round 4, Lden), 42 map tiles (~14 MB); needs the boundaries above
 .venv/bin/python -I fetch_noise.py
+# Environment Agency flood risk maps (NaFRA 2025: rivers and sea, surface water), 84 map tiles
+.venv/bin/python -I fetch_flood.py
 
 # Layer 2: small extracts for the covered area (steps without raw data, e.g. EPC, keep their extract)
 .venv/bin/python -I make_extracts.py
