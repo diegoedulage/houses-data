@@ -218,6 +218,22 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
 .salelist a.addr { color: var(--ink); text-decoration: underline; text-decoration-color: var(--axis); text-underline-offset: 2px; }
 .noise { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .noise i { width: 10px; height: 10px; border-radius: 2px; border: 1px solid var(--border); flex: none; }
+/* the popup scrolls inside itself even after sections are unfolded (Leaflet only sizes it on opening) */
+.school-pop { overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+.sheet .school-pop { max-height: none !important; overflow: visible; } /* on phones the bottom sheet scrolls instead */
+.psecs { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.psec > summary { display: flex; align-items: baseline; gap: 6px; cursor: pointer; list-style: none; padding: 5px 8px; border-radius: 6px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent); font-size: 12px; }
+.psec > summary::-webkit-details-marker { display: none; }
+.psec > summary::before { content: ""; flex: none; width: 6px; height: 6px; align-self: center; border-right: 1.5px solid var(--ink-2);
+  border-bottom: 1.5px solid var(--ink-2); transform: rotate(-45deg); transition: transform .15s; }
+.psec[open] > summary::before { transform: rotate(45deg); }
+.psec-t { font-weight: 600; flex: none; }
+.psec-s { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.psec-b { padding: 6px 4px 2px; }
+.psec-b .near { margin-top: 0; padding-top: 0; border-top: 0; }
+.psec-b .near h4 { display: none; }
+.psec-b .dl { margin-top: 0; }
 .sexbar-row { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; font-size: 12px; margin-top: 6px; }
 .sexbar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--grid); min-width: 60px; }
 .sexbar i:first-child { background: #e87ba4; } .sexbar i:last-child { flex: 1; background: #2a78d6; }
@@ -1411,7 +1427,7 @@ const schoolMarkers = SC.map(s => {
   const size = schoolSize(s, map.getZoom());
   const m = L.marker([s.lat, s.lon], { pane: "schools", icon: badgeIcon(s.sector === "Private" ? "cap" : "school", GRADE[s.cat].color, size), keyboard: false });
   m.bindTooltip(() => `<b>${esc(s.name)}</b>${sectorTag(s)}<div class="note">${PHASE[s.phase]}${s.ages ? ` · ages ${s.ages}` : ""} · ${esc(s.type)}</div>${gradeHtml(s)}${s.date ? ` <span class="note">(${fmtISO(s.date)})</span>` : ""}`, { direction: "top", offset: [0, -size / 2] });
-  m.bindPopup(() => schoolPopup(s));
+  m.bindPopup(() => schoolPopup(s), { maxWidth: 300, minWidth: 250, maxHeight: popupMaxH() });
   return m;
 });
 const pupilCount = s => (s.census && s.census.pupils) || s.pupils;
@@ -1432,15 +1448,30 @@ function pupilsHtml(s) {
   const pct = v => v == null ? null : (v < 10 ? v.toFixed(1) : Math.round(v)) + "%";
   const facts = [`<b>${n.toLocaleString("en-GB")}</b> pupils${s.capacity ? ` (capacity ${s.capacity.toLocaleString("en-GB")})` : ""}`,
     c.fsm != null && `free school meals ${pct(c.fsm)}`, c.eal != null && `first language not English ${pct(c.eal)}`].filter(Boolean).join(" · ");
-  let eth = "";
-  if (c.eth && c.eth.length) {
-    const top = c.eth.slice(0, 6), rest = c.eth.slice(6).reduce((t, x) => t + x[1], 0);
-    const rows = top.concat(rest >= 0.5 ? [["Other groups", rest]] : []);
-    eth = `<div class="note" style="margin-top:6px">Ethnic groups of pupils (school census, Jan 2026)</div>
-      <div class="eth">${rows.map(([g, v]) => `<span>${esc(g)}</span><span class="bar"><b style="width:${Math.min(100, v)}%"></b></span><span>${pct(v)}</span>`).join("")}</div>`;
-  }
-  return `<div style="margin-top:6px;font-size:12px">${facts}</div>${sexHtml(c)}${eth}`;
+  return `<div style="margin-top:6px;font-size:12px">${facts}</div>${sexHtml(c)}`;
 }
+function ethnicHtml(s) {
+  const c = s.census || {}; if (!c.eth || !c.eth.length) return "";
+  const pct = v => (v < 10 ? v.toFixed(1) : Math.round(v)) + "%";
+  const top = c.eth.slice(0, 6), rest = c.eth.slice(6).reduce((t, x) => t + x[1], 0);
+  const rows = top.concat(rest >= 0.5 ? [["Other groups", rest]] : []);
+  return `<div class="eth">${rows.map(([g, v]) => `<span>${esc(g)}</span><span class="bar"><b style="width:${Math.min(100, v)}%"></b></span><span>${pct(v)}</span>`).join("")}</div>
+    <div class="note" style="margin-top:3px">School census, January 2026</div>`;
+}
+// popups never taller than the map (minus room for the pointer); longer content scrolls inside
+function popupMaxH() { return Math.max(220, ($("map").clientHeight || 500) - 70); } // a declaration: used before this line runs
+// Foldable sections inside popups (schools); open/closed is remembered per section
+let popOpen = {};
+try { popOpen = JSON.parse(localStorage.getItem("gm-popup-sections") || "{}"); } catch (e) {}
+const popSec = (id, title, summary, body) => !body ? "" : `<details class="psec" data-psec="${id}"${popOpen[id] ? " open" : ""}>
+  <summary><span class="psec-t">${title}</span>${summary ? `<span class="psec-s">${summary}</span>` : ""}</summary><div class="psec-b">${body}</div></details>`;
+document.addEventListener("toggle", e => { // "toggle" doesn't bubble: listen in the capture phase
+  const d = e.target; if (!(d instanceof HTMLElement) || !d.matches("details.psec")) return;
+  popOpen[d.dataset.psec] = d.open; try { localStorage.setItem("gm-popup-sections", JSON.stringify(popOpen)); } catch (er) {}
+  // the popup changed size: let Leaflet re-measure it and pan the map so it stays fully in view
+  if (openPopup && d.closest(".leaflet-popup")) { openPopup.update(); if (openPopup._adjustPan) openPopup._adjustPan(); }
+}, true);
+let openPopup = null;
 function schoolDetailsHtml(s) {
   const rows = [
     ["Head", [s.headteacher, s.headRole && s.headRole !== "Headteacher" ? `(${s.headRole})` : ""].filter(Boolean).join(" ")],
@@ -1464,15 +1495,21 @@ function schoolPopup(s) {
     s.web ? `<a href="${esc(webUrl(s.web))}" target="_blank" rel="noopener">School website ↗</a>` : "",
     `<a href="${giasUrl(s)}" target="_blank" rel="noopener">DfE record ↗</a>`,
   ].filter(Boolean).join(" · ");
-  return `<b>${esc(s.name)}</b>${sectorTag(s)}<div class="note">${esc(s.type)}</div><div class="note">${facts}</div>
-    <div style="margin:6px 0">${gradeHtml(s)}</div>
-    <div class="note">${s.scheme ? `${esc(s.scheme)}, ${fmtISO(s.date)}` : s.insp === "ISI" ? "Inspected by the Independent Schools Inspectorate, which doesn't publish grades" : "No inspection on record"}</div>
-    ${s.grades.length ? `<table>${s.grades.map(([k, v]) => `<tr><td>${esc(k)}</td><td><b>${esc(v)}</b></td></tr>`).join("")}</table>` : ""}
-    ${s.later ? `<div class="note">Later ungraded visit (${fmtISO(s.later[0])}): ${esc(s.later[1])}</div>` : ""}
+  const inspWhen = s.scheme ? `${esc(s.scheme)}, ${fmtISO(s.date)}` : s.insp === "ISI" ? "Inspected by the Independent Schools Inspectorate, which doesn't publish grades" : "No inspection on record";
+  const inspBody = (s.grades.length ? `<table>${s.grades.map(([k, v]) => `<tr><td>${esc(k)}</td><td><b>${esc(v)}</b></td></tr>`).join("")}</table>` : "")
+    + (s.later ? `<div class="note">Later ungraded visit (${fmtISO(s.later[0])}): ${esc(s.later[1])}</div>` : "");
+  const c = s.census || {};
+  return `<div class="school-pop" style="max-height:${popupMaxH()}px"><b>${esc(s.name)}</b>${sectorTag(s)}<div class="note">${esc(s.type)}</div><div class="note">${facts}</div>
+    <div style="margin:6px 0 2px">${gradeHtml(s)}</div>
+    <div class="note">${inspWhen}</div>
     ${pupilsHtml(s)}
-    ${schoolDetailsHtml(s)}
-    ${nearSalesHtml(s.lat, s.lon, 1000)}
-    <div style="margin-top:6px">${links}</div>`;
+    <div class="psecs">
+      ${popSec("inspection", "Inspection details", s.grades.length ? `${s.grades.length} areas graded` : "", inspBody)}
+      ${popSec("ethnicity", "Ethnic groups of pupils", c.eth && c.eth.length ? `largest: ${esc(c.eth[0][0])} ${Math.round(c.eth[0][1])}%` : "", ethnicHtml(s))}
+      ${popSec("info", "School information", esc([s.headteacher, s.phone].filter(Boolean).join(" · ")), schoolDetailsHtml(s))}
+      ${popSec("nearby", "Homes sold within 1 km", "", nearSalesHtml(s.lat, s.lon, 1000))}
+    </div>
+    <div style="margin-top:6px">${links}</div></div>`;
 }
 // Schools filter: within "Level" and within "Funding", nothing ticked means all; nothing ticked at all hides schools.
 function schoolVisible(s) {
@@ -1692,6 +1729,8 @@ function renderLabels() {
 map.on("moveend zoomend", renderLabels);
 
 // bottom sheet wiring: Leaflet popups (houses, schools) are hidden on phones and shown in the sheet instead
+map.on("popupopen", e => { openPopup = e.popup; });
+map.on("popupclose", e => { if (openPopup === e.popup) openPopup = null; });
 map.on("popupopen", e => {
   const content = e.popup.getElement().querySelector(".leaflet-popup-content");
   if (compact()) { showSheet(content.innerHTML); fillNear($("sheet-body")); fillLines($("sheet-body")); } else { fillNear(content); fillLines(content); }
