@@ -40,6 +40,7 @@ years that changed.
 | `naptan.parquet` | Bus, tram and rail stops | DfT NaPTAN |
 | `stop_lines.parquet` | Bus and tram lines serving each stop, with main destinations | DfT Bus Open Data Service, TfGM (GTFS) |
 | `noise/*.png` | Road noise map tiles (Lden, 10 m) | Defra Round 4 |
+| `amenities.parquet` | Places in six categories (attractions, services, food & drink, leisure, shopping, healthcare) | OpenStreetMap via Geofabrik |
 | `flood/*.png` | Flood risk map tiles: rivers and sea, surface water (10 m) | Environment Agency, NaFRA 2025 |
 
 ## Updating
@@ -95,6 +96,11 @@ Flood risk: the Environment Agency's National Flood Risk Assessment (2025), rive
 surface water, read from map tiles (`fetch_flood.py`) at each home's 10 m square (taking the highest band nearby
 mostly picks up roads, where surface water runs). Bands are annual chances of flooding:
 high > 3.3%, medium 1–3.3%, low 0.1–1%, very low < 0.1%. The map can overlay both maps live.
+
+Amenities: places from OpenStreetMap (`make_extracts.py amenities` reads the Geofabrik county
+extracts in `data/raw/osm`). Shown as a map layer when zoomed in, and each area lists its nearest
+supermarket, GP, pharmacy, dentist, park and playground, and the number of places to eat and drink
+within 800 m. OpenStreetMap is edited by volunteers, so coverage and opening hours vary.
 
 Road noise: Defra's modelled road-traffic noise (Round 4, 2021, Lden) read from map tiles at each
 home's 10 m square (`fetch_noise.py`). Areas show the share of homes sold at 55 dB or more; the

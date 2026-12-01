@@ -336,9 +336,84 @@ def step_flood():
     return True
 
 
+# OpenStreetMap features kept as amenities: category -> {(key, value): label}
+AMENITY_TAGS = {
+    "attractions": {("tourism", "attraction"): "Attraction", ("tourism", "museum"): "Museum", ("tourism", "gallery"): "Gallery",
+                    ("tourism", "zoo"): "Zoo", ("tourism", "theme_park"): "Theme park", ("tourism", "aquarium"): "Aquarium",
+                    ("tourism", "viewpoint"): "Viewpoint", ("historic", "castle"): "Castle", ("historic", "ruins"): "Ruins",
+                    ("historic", "monument"): "Monument"},
+    "services": {("amenity", "post_office"): "Post office", ("amenity", "bank"): "Bank", ("amenity", "police"): "Police station",
+                 ("amenity", "fire_station"): "Fire station", ("amenity", "community_centre"): "Community centre",
+                 ("amenity", "kindergarten"): "Nursery", ("amenity", "childcare"): "Childcare", ("amenity", "townhall"): "Town hall",
+                 ("amenity", "place_of_worship"): "Place of worship", ("amenity", "library"): "Library"},
+    "food": {("amenity", "restaurant"): "Restaurant", ("amenity", "cafe"): "Café", ("amenity", "pub"): "Pub",
+             ("amenity", "bar"): "Bar", ("amenity", "fast_food"): "Takeaway"},
+    "leisure": {("leisure", "park"): "Park", ("leisure", "playground"): "Playground", ("leisure", "sports_centre"): "Sports centre",
+                ("leisure", "fitness_centre"): "Gym", ("leisure", "swimming_pool"): "Swimming pool",
+                ("leisure", "nature_reserve"): "Nature reserve", ("leisure", "golf_course"): "Golf course",
+                ("amenity", "cinema"): "Cinema", ("amenity", "theatre"): "Theatre", ("amenity", "arts_centre"): "Arts centre"},
+    "shopping": {("shop", "supermarket"): "Supermarket", ("shop", "convenience"): "Convenience store", ("shop", "bakery"): "Bakery",
+                 ("shop", "butcher"): "Butcher", ("shop", "greengrocer"): "Greengrocer", ("shop", "department_store"): "Department store",
+                 ("shop", "mall"): "Shopping centre", ("shop", "chemist"): "Chemist", ("shop", "deli"): "Deli"},
+    "healthcare": {("amenity", "hospital"): "Hospital", ("amenity", "clinic"): "Clinic", ("amenity", "doctors"): "GP surgery",
+                   ("amenity", "dentist"): "Dentist", ("amenity", "pharmacy"): "Pharmacy"},
+}
+
+
+def step_amenities():
+    """Amenities from OpenStreetMap (Geofabrik county extracts, .osm.pbf): points of interest in six
+    categories, at their location (areas such as parks at the middle of their outline). ODbL licence."""
+    files = sorted((RAW / "osm").glob("*.osm.pbf"))
+    if not files:
+        return False
+    import osmium
+    lookup = {kv: (cat, label) for cat, kinds in AMENITY_TAGS.items() for kv, label in kinds.items()}
+    keys = sorted({k for k, _ in lookup})
+    geo = json.loads((EXT / "lsoa_2021.geojson").read_text())
+    lon_lat = np.concatenate([np.array(poly[0]) for f in geo["features"]
+                              for poly in ([f["geometry"]["coordinates"]] if f["geometry"]["type"] == "Polygon" else f["geometry"]["coordinates"])])
+    (x0, y0), (x1, y1) = lon_lat.min(0) - 0.12, lon_lat.max(0) + 0.12  # ~8 km beyond the covered areas
+    rows, seen = [], set()
+
+    def match(tags):
+        for k in keys:
+            v = tags.get(k)
+            if v and (k, v) in lookup:
+                return lookup[(k, v)]
+        return None
+
+    def keep(kind, oid, tags, lon, lat):
+        if not (x0 <= lon <= x1 and y0 <= lat <= y1) or (kind, oid) in seen:
+            return
+        seen.add((kind, oid))
+        cat, label = match(tags)
+        rows.append((f"{kind}{oid}", cat, label, tags.get("name", ""), round(lat, 6), round(lon, 6),
+                     tags.get("opening_hours", ""), tags.get("website", "") or tags.get("contact:website", ""),
+                     tags.get("phone", "") or tags.get("contact:phone", ""),
+                     " ".join(x for x in [tags.get("addr:housenumber", ""), tags.get("addr:street", "")] if x),
+                     tags.get("addr:postcode", "")))
+
+    for f in files:
+        for o in osmium.FileProcessor(str(f)).with_locations().with_filter(osmium.filter.KeyFilter(*keys)):
+            tags = {t.k: t.v for t in o.tags}
+            if not match(tags):
+                continue
+            if o.is_node():
+                keep("n", o.id, tags, o.location.lon, o.location.lat)
+            elif o.is_way():
+                pts = [(n.location.lon, n.location.lat) for n in o.nodes if n.location.valid()]
+                if pts:
+                    keep("w", o.id, tags, sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
+        print(f"  {f.name}: read")
+    df = pd.DataFrame(rows, columns=["osm_id", "cat", "kind", "name", "lat", "lon", "hours", "website", "phone", "street", "postcode"])
+    print("  " + ", ".join(f"{c}: {n:,}" for c, n in df.cat.value_counts().items()))
+    write(df, "amenities.parquet")
+    return True
+
+
 STEPS = {"lookup": step_lookup, "geo": step_geo, "iod": step_iod, "ppd": step_ppd, "epc": step_epc,
          "uprn": step_uprn, "schools": step_schools, "census": step_census, "naptan": step_naptan, "lines": step_lines,
-         "noise": step_noise, "flood": step_flood}
+         "noise": step_noise, "flood": step_flood, "amenities": step_amenities}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

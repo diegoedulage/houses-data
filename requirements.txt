@@ -4,3 +4,4 @@ numpy
 pyproj
 pillow
 openpyxl
+osmium

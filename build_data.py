@@ -369,6 +369,34 @@ for i, a in enumerate(areas):
 counts = nap["mode"].value_counts().to_dict()
 print(f"Transport: {counts.get('b', 0):,} bus stops, {counts.get('t', 0)} tram stops, {counts.get('r', 0)} rail stations")
 
+# ---------------------------------------------------------------- amenities (OpenStreetMap)
+# Places for the map (site/amenities.js, loaded when an amenity layer is switched on) and, per area,
+# the nearest of a few everyday places plus how many places to eat/drink are within ~800 m (10-min walk).
+AMENITY_CATS = ["attractions", "services", "food", "leisure", "shopping", "healthcare"]
+NEAREST_KINDS = ["Supermarket", "GP surgery", "Pharmacy", "Dentist", "Park", "Playground"]
+if (EXT / "amenities.parquet").exists():
+    am = pd.read_parquet(EXT / "amenities.parquet").reset_index(drop=True)
+    kinds = sorted(am.kind.unique())
+    (OUT / "amenities.js").write_text("window.GM_AMEN=" + json.dumps({
+        "kinds": kinds, "cats": AMENITY_CATS,
+        "c": [AMENITY_CATS.index(c) for c in am.cat], "k": [kinds.index(k) for k in am.kind],
+        "name": am.name.tolist(), "lat": am.lat.tolist(), "lon": am.lon.tolist(),
+        "hours": am.hours.tolist(), "web": am.website.tolist(), "phone": am.phone.tolist(),
+        "addr": [", ".join(x for x in [st, pc] if x) for st, pc in zip(am.street, am.postcode)],
+    }, separators=(",", ":")) + ";")
+    ae, an = to_bng.transform(am.lon.to_numpy(), am.lat.to_numpy())
+    kind_arr, food = am.kind.to_numpy(), (am.cat == "food").to_numpy()
+    by_kind = {k: np.where(kind_arr == k)[0] for k in NEAREST_KINDS}
+    for i, a in enumerate(areas):
+        d = np.hypot(ae - ax[i, 0], an - ax[i, 1])
+        near = {}
+        for k, ix in by_kind.items():
+            if len(ix):
+                j = ix[np.argmin(d[ix])]
+                near[k] = [int(j), int(round(d[j], -1))]
+        a["am"] = {"near": near, "food800": int((food & (d <= 800)).sum())}
+    print(f"Amenities: {len(am):,} places from OpenStreetMap (site/amenities.js {(OUT / 'amenities.js').stat().st_size / 1e6:.1f} MB)")
+
 # ---------------------------------------------------------------- road noise
 # Defra strategic noise map, Round 4 (2021 modelling), road traffic Lden (day-evening-night average),
 # fetched as palette PNG tiles by fetch_noise.py. Each palette colour is one 5 dB band. Each home

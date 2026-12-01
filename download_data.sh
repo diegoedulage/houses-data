@@ -76,6 +76,12 @@ mkdir -p data/raw/gtfs
 curl -sSfL -o data/raw/gtfs/bods_north_west.zip "https://data.bus-data.dft.gov.uk/timetable/download/gtfs-file/north_west/"
 curl -sSfL -o data/raw/gtfs/tfgm.zip "https://odata.tfgm.com/opendata/downloads/TfGMgtfsnew.zip"
 
+# OpenStreetMap county extracts from Geofabrik (~90 MB), for amenities; updated daily
+mkdir -p data/raw/osm
+for r in greater-manchester cheshire; do
+  curl -sSfL -o "data/raw/osm/$r-latest.osm.pbf" "https://download.geofabrik.de/europe/united-kingdom/england/$r-latest.osm.pbf"
+done
+
 # ONS LSOA 2021 boundaries (super generalised), covered authorities only
 mkdir -p data/raw/boundaries
 U="https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/LSOA_2021_EW_BSC_V4_RUC/FeatureServer/0/query"
