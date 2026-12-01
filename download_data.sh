@@ -103,7 +103,7 @@ json.dump({"type": "FeatureCollection", "features": fs}, open("data/raw/boundari
 print(f"Boundaries: {len(fs)} LSOAs")
 PY
 rm -rf "$tmp"
-# Defra road noise map (Round 4, Lden), 42 map tiles (~14 MB); needs the boundaries above
+# Defra noise maps (Round 4, Lden): road, rail and aircraft, 42 map tiles each; needs the boundaries above
 .venv/bin/python -I fetch_noise.py
 # Environment Agency flood risk maps (NaFRA 2025: rivers and sea, surface water), 84 map tiles
 .venv/bin/python -I fetch_flood.py

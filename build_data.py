@@ -436,47 +436,67 @@ if (EXT / "amenities.parquet").exists():
         a["am"] = {"near": near, "food800": int((food & (d <= 800)).sum())}
     print(f"Amenities: {len(am):,} places from OpenStreetMap (site/amenities.js {(OUT / 'amenities.js').stat().st_size / 1e6:.1f} MB)")
 
-# ---------------------------------------------------------------- road noise
-# Defra strategic noise map, Round 4 (2021 modelling), road traffic Lden (day-evening-night average),
-# fetched as palette PNG tiles by fetch_noise.py. Each palette colour is one 5 dB band. Each home
-# takes the band of the 10 m cell it sits in; if that cell has no value, the median of the 5 x 5
-# cells around it. (Taking the loudest nearby cell instead overstates exposure: 91% vs 38% at 55 dB+.)
+# ---------------------------------------------------------------- noise (road, rail, aircraft)
+# Defra strategic noise maps, Round 4 (2021 modelling), Lden (day-evening-night average), fetched as
+# palette PNG tiles by fetch_noise.py. Each palette colour is one 5 dB band, the same bands and
+# colours on all three maps. Each home takes the band of the 10 m cell it sits in. For road and rail
+# (modelled everywhere), a cell with no value takes the median of the 5 x 5 cells around it. (Taking
+# the loudest nearby cell instead overstates exposure: 91% vs 38% at 55 dB+ for road.) The aircraft
+# map only covers the airports' contours; homes outside them are quieter than the lowest contour
+# and get no band (-1).
 NOISE_BANDS = ["under 40", "40-45", "45-50", "50-55", "55-60", "60-65", "65-70", "70-75", "75-80", "80+"]
 NOISE_COLORS = ["#ffffff", "#b8d6d1", "#cee4cc", "#e2f2bf", "#f3c683", "#e87e4d", "#cd463e", "#a11a4d", "#75085c", "#430a4a"]
 NOISE_TILE = 20_000
-noise = np.full(len(sales), -1, dtype=int)
-noise_tiles = {}
-for f in (EXT / "noise").glob("lden_*_*.png"):
+
+
+def noise_at(prefix, fill_gaps):
     from PIL import Image
-    _, e0, n0 = f.stem.split("_")
-    img = Image.open(f)
-    pal = img.getpalette() or []
-    trans = img.info.get("transparency")
-    lut = np.full(256, -1, dtype=np.int8)
-    for k in range(len(pal) // 3):
-        hexc = "#%02x%02x%02x" % tuple(pal[3 * k:3 * k + 3])
-        alpha = trans[k] if isinstance(trans, (bytes, list, tuple)) and k < len(trans) else (0 if trans == k else 255)
-        if alpha and hexc in NOISE_COLORS:
-            lut[k] = NOISE_COLORS.index(hexc)
-    noise_tiles[(int(e0), int(n0))] = lut[np.asarray(img)]
-if noise_tiles:
-    sx_, sy_ = to_bng.transform(np.array(sale_lon) / 1e5, np.array(sale_lat) / 1e5)
+    out = np.full(len(sales), -1, dtype=int)
+    tiles = {}
+    for f in (EXT / "noise").glob(f"{prefix}_*_*.png"):
+        _, e0, n0 = f.stem.split("_")
+        img = Image.open(f)
+        if img.mode != "P":
+            img = img.convert("RGBA").quantize(colors=256, method=Image.Quantize.FASTOCTREE)
+        pal = img.getpalette() or []
+        trans = img.info.get("transparency")
+        lut = np.full(256, -1, dtype=np.int8)
+        for k in range(len(pal) // 3):
+            hexc = "#%02x%02x%02x" % tuple(pal[3 * k:3 * k + 3])
+            alpha = trans[k] if isinstance(trans, (bytes, list, tuple)) and k < len(trans) else (0 if trans == k else 255)
+            if alpha and hexc in NOISE_COLORS:
+                lut[k] = NOISE_COLORS.index(hexc)
+        tiles[(int(e0), int(n0))] = lut[np.asarray(img)]
+    if not tiles:
+        return None
     for k in np.where(np.array(sale_lat) != 0)[0]:
         e0, n0 = int(sx_[k] // NOISE_TILE * NOISE_TILE), int(sy_[k] // NOISE_TILE * NOISE_TILE)
-        t = noise_tiles.get((e0, n0))
+        t = tiles.get((e0, n0))
         if t is None:
             continue
         c, r = int((sx_[k] - e0) // 10), int((n0 + NOISE_TILE - sy_[k]) // 10)
         if 0 <= r < t.shape[0] and 0 <= c < t.shape[1] and t[r, c] >= 0:
-            noise[k] = int(t[r, c])
-        else:
+            out[k] = int(t[r, c])
+        elif fill_gaps:
             win = t[max(r - 2, 0):r + 3, max(c - 2, 0):c + 3]
             win = win[win >= 0]
-            noise[k] = int(np.median(win)) if win.size else -1
-    print(f"Road noise: {(noise >= 0).mean():.0%} of sales with a noise band, "
-          f"{(noise >= 4).sum() / max((noise >= 0).sum(), 1):.0%} of those at 55 dB Lden or more")
-else:
-    print("No noise tiles (data/extracts/noise/): run fetch_noise.py, then make_extracts.py noise")
+            out[k] = int(np.median(win)) if win.size else -1
+    return out
+
+
+sx_, sy_ = to_bng.transform(np.array(sale_lon) / 1e5, np.array(sale_lat) / 1e5)
+placed_sales = (np.array(sale_lat) != 0).sum()
+noise_src = {}
+for key, prefix, label, fill in [("z", "lden", "Road", True), ("zr", "rail", "Rail", True), ("za", "air", "Aircraft", False)]:
+    v = noise_at(prefix, fill)
+    if v is None:
+        print(f"No {label.lower()} noise tiles (data/extracts/noise/{prefix}_*): run fetch_noise.py, then make_extracts.py noise")
+        v = np.full(len(sales), -1, dtype=int)
+    else:
+        print(f"{label} noise: {(v >= 0).sum() / max(placed_sales, 1):.0%} of placed sales with a band, "
+              f"{(v >= 4).sum() / max(placed_sales, 1):.1%} at 55 dB Lden or more")
+    noise_src[key] = v
+noise = noise_src["z"]
 # ---------------------------------------------------------------- flood risk
 # Environment Agency National Flood Risk Assessment (2025): risk of flooding from rivers and sea, and
 # from surface water, fetched as palette PNG tiles by fetch_flood.py. Each home takes the band of the
@@ -561,6 +581,8 @@ for i, a in enumerate(areas):
     z = noise[(sales_idx_area == i) & (noise >= 0)]
     a["noisy"] = round(float((z >= 4).mean()) * 100) if len(z) else None  # % of sold homes at 55 dB+
     placed = (sales_idx_area == i) & (np.array(sale_lat) != 0)
+    for key, name in (("zr", "railNoisy"), ("za", "airNoisy")):  # % of placed homes at 55 dB+ (no band = quieter)
+        a[name] = round(float((noise_src[key][placed] >= 4).mean()) * 100, 1) if placed.any() else None
     a["flood"] = round(float(((flood_r[placed] >= 2) | (flood_s[placed] >= 2)).mean()) * 100) if placed.any() else None
 
 POSTCODES = sorted(sales.postcode.unique())      # sale postcodes, for postcode search and filtering
@@ -591,6 +613,8 @@ data = {
         "g": sales.g.astype(int).tolist(),
         "fr": flood_r.tolist(),              # flood risk from rivers and sea, index into FLOOD_BANDS (-1 = none)
         "fs": flood_s.tolist(),              # flood risk from surface water (-1 = none)
+        "zr": noise_src["zr"].tolist(),      # rail noise band (-1 = unknown)
+        "za": noise_src["za"].tolist(),      # aircraft noise band (-1 = outside the airports' contours)
         "z": noise.tolist(),                 # road noise band index into NOISE_BANDS (-1 = unknown)   # construction age band index into AGE_BANDS
     },
 }

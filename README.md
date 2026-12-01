@@ -39,7 +39,7 @@ years that changed.
 | `schools/*.parquet` | Schools register, Ofsted outcomes, school census | DfE GIAS, Ofsted, DfE |
 | `naptan.parquet` | Bus, tram and rail stops | DfT NaPTAN |
 | `stop_lines.parquet` | Bus and tram lines serving each stop, with main destinations | DfT Bus Open Data Service, TfGM (GTFS) |
-| `noise/*.png` | Road noise map tiles (Lden, 10 m) | Defra Round 4 |
+| `noise/*.png` | Road (`lden_`), rail and aircraft noise map tiles (Lden, 10 m) | Defra Round 4 |
 | `amenities.parquet` | Places in six categories (attractions, services, food & drink, leisure, shopping, healthcare) | OpenStreetMap via Geofabrik |
 | `flood/*.png` | Flood risk map tiles: rivers and sea, surface water (10 m) | Environment Agency, NaFRA 2025 |
 
@@ -109,9 +109,11 @@ extracts in `data/raw/osm`). Shown as a map layer when zoomed in, and each area 
 supermarket, GP, pharmacy, dentist, park and playground, and the number of places to eat and drink
 within 800 m. OpenStreetMap is edited by volunteers, so coverage and opening hours vary.
 
-Road noise: Defra's modelled road-traffic noise (Round 4, 2021, Lden) read from map tiles at each
-home's 10 m square (`fetch_noise.py`). Areas show the share of homes sold at 55 dB or more; the
-map can also overlay Defra's noise map live.
+Noise: Defra's modelled road-traffic, rail (trains and Metrolink) and airport noise (Round 4,
+2021, Lden) read from map tiles at each home's 10 m square (`fetch_noise.py`). Areas show the
+share of homes sold at 55 dB or more from each source; the map can overlay each of Defra's noise
+maps live. The airport map only covers the airports' own contours (Manchester and Liverpool here),
+and 2021 flights were still below pre-Covid levels, so it likely understates today's noise.
 
 Schools also show pupil numbers, capacity, free school meals, first language and pupils' ethnic
 groups from the January 2026 school census (state schools; private schools report totals only).

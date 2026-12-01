@@ -261,8 +261,8 @@ def step_naptan():
 
 
 def step_noise():
-    """Defra road-noise map tiles (palette PNGs from fetch_noise.py), copied as they are."""
-    tiles = sorted((RAW / "noise").glob("lden_*_*.png"))
+    """Defra noise map tiles (palette PNGs from fetch_noise.py: road "lden", rail, air), copied as they are."""
+    tiles = sorted(t for p in ("lden", "rail", "air") for t in (RAW / "noise").glob(f"{p}_*_*.png"))
     if not tiles:
         return False
     (EXT / "noise").mkdir(parents=True, exist_ok=True)
