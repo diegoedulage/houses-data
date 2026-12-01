@@ -234,6 +234,15 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
 .psec-b .near { margin-top: 0; padding-top: 0; border-top: 0; }
 .psec-b .near h4 { display: none; }
 .psec-b .dl { margin-top: 0; }
+.stats { margin-top: 8px; display: flex; flex-direction: column; gap: 7px; }
+.stat-row { display: grid; grid-template-columns: 1fr; gap: 2px; font-size: 12px; }
+.stat-l { color: var(--ink-2); font-size: 11px; }
+.statbar { position: relative; height: 8px; border-radius: 4px; background: var(--grid); }
+.statbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+.statbar .avg, .avg-key { position: absolute; top: -3px; width: 2px; height: 14px; margin-left: -1px; background: var(--ink); border-radius: 1px; }
+.avg-key { position: relative; display: inline-block; top: 2px; margin: 0 4px 0 2px; }
+.stat-key { font-size: 11px; }
+.stats .sexbar { height: 8px; }
 .sexbar-row { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; font-size: 12px; margin-top: 6px; }
 .sexbar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--grid); min-width: 60px; }
 .sexbar i:first-child { background: #e87ba4; } .sexbar i:last-child { flex: 1; background: #2a78d6; }
@@ -1435,20 +1444,59 @@ const pupilCount = s => (s.census && s.census.pupils) || s.pupils;
 // Girls / boys split from the school census, as a two-part bar with percentages
 function sexHtml(c) {
   const g = c.girls, b = c.boys; if (g == null || b == null || g + b === 0) return "";
-  if (!g || !b) return `<div class="sexbar-row"><span class="note">${g ? "Girls" : "Boys"} only</span></div>`;
+  if (!g || !b) return `<div class="stat-row"><span class="stat-l">Girls / boys</span><span></span><span class="stat-v">${g ? "Girls" : "Boys"} only</span></div>`;
   const pg = g / (g + b) * 100;
-  return `<div class="sexbar-row" title="${g.toLocaleString("en-GB")} girls, ${b.toLocaleString("en-GB")} boys (school census, Jan 2026)">
-    <span>Girls <b>${Math.round(pg)}%</b> <span class="note">(${g.toLocaleString("en-GB")})</span></span>
+  return `<div class="stat-row" title="${g.toLocaleString("en-GB")} girls, ${b.toLocaleString("en-GB")} boys (school census, January 2026)"><span class="stat-l">Girls / boys</span>
     <span class="sexbar"><i style="width:${pg.toFixed(1)}%"></i><i></i></span>
-    <span>Boys <b>${100 - Math.round(pg)}%</b> <span class="note">(${b.toLocaleString("en-GB")})</span></span></div>`;
+    <span class="stat-v"><b>${Math.round(pg)}%</b> girls (${g.toLocaleString("en-GB")}) · <b>${100 - Math.round(pg)}%</b> boys (${b.toLocaleString("en-GB")})</span></div>`;
+}
+// Local averages (state schools in the data, weighted by pupils), per phase, for comparison markers
+const LOCAL_AVG = (() => {
+  const out = {};
+  for (const ph of ["P", "S"]) {
+    let w = 0, fsm = 0, eal = 0, we = 0;
+    for (const x of SC) {
+      const c = x.census; if (x.sector !== "State" || x.phase !== ph || !c || !c.pupils) continue;
+      if (c.fsm != null) { w += c.pupils; fsm += c.fsm * c.pupils; }
+      if (c.eal != null) { we += c.pupils; eal += c.eal * c.pupils; }
+    }
+    out[ph] = { fsm: w ? fsm / w : null, eal: we ? eal / we : null };
+  }
+  return out;
+})();
+const oneIn = p => p >= 45 ? "about half" : p >= 30 ? `about 1 in ${Math.round(100 / p)}` : p >= 2 ? `about 1 in ${Math.round(100 / p)}` : "very few";
+function compareTxt(p, avg) {
+  if (avg == null) return "";
+  const d = p - avg;
+  return Math.abs(d) < 3 ? "about average" : d > 0 ? "above average" : "below average";
+}
+// One labelled bar: label, a filled share (0-100), the text after it, an optional average marker, and a hover explanation
+function statBar(label, pct, text, avg, color, tip) {
+  return `<div class="stat-row" title="${esc(tip)}"><span class="stat-l">${label}</span>
+    <span class="statbar"><i style="width:${Math.min(100, pct).toFixed(1)}%;background:${color}"></i>${avg != null ? `<b class="avg" style="left:${Math.min(100, avg).toFixed(1)}%"></b>` : ""}</span>
+    <span class="stat-v">${text}</span></div>`;
 }
 function pupilsHtml(s) {
   const c = s.census || {}, n = pupilCount(s);
   if (!n) return "";
-  const pct = v => v == null ? null : (v < 10 ? v.toFixed(1) : Math.round(v)) + "%";
-  const facts = [`<b>${n.toLocaleString("en-GB")}</b> pupils${s.capacity ? ` (capacity ${s.capacity.toLocaleString("en-GB")})` : ""}`,
-    c.fsm != null && `free school meals ${pct(c.fsm)}`, c.eal != null && `first language not English ${pct(c.eal)}`].filter(Boolean).join(" · ");
-  return `<div style="margin-top:6px;font-size:12px">${facts}</div>${sexHtml(c)}`;
+  const avg = LOCAL_AVG[s.phase] || LOCAL_AVG.S, kind = s.phase === "P" ? "primary" : "secondary";
+  const rows = [];
+  if (s.capacity) {
+    const full = n / s.capacity * 100, over = n - s.capacity;
+    rows.push(statBar("Places filled", full,
+      over > 0 ? `<b>${n.toLocaleString("en-GB")}</b> pupils · <b>${over.toLocaleString("en-GB")} over</b> its ${s.capacity.toLocaleString("en-GB")} places`
+               : `<b>${n.toLocaleString("en-GB")}</b> of ${s.capacity.toLocaleString("en-GB")} places · ${Math.round(full)}% full`,
+      null, over > 0 ? "#ec835a" : "#2a78d6",
+      "Pupils on roll (school census, January 2026) against the school's capacity (DfE register). The pupil count includes nursery children, who capacity usually doesn't cover, so some primaries look over capacity."));
+  } else rows.push(`<div class="stat-row"><span class="stat-l">Pupils</span><span></span><span class="stat-v"><b>${n.toLocaleString("en-GB")}</b></span></div>`);
+  if (c.fsm != null && s.sector === "State") rows.push(statBar("Free school meals", c.fsm,
+    `<b>${Math.round(c.fsm)}%</b> of pupils (${oneIn(c.fsm)}) · ${compareTxt(c.fsm, avg.fsm)}`, avg.fsm, "#6250d6",
+    `Pupils eligible for free school meals because their family is on a low income (mainly Universal Credit with low earnings). The usual measure of disadvantage. The mark shows the average for ${kind} schools here: ${Math.round(avg.fsm)}%.`));
+  if (c.eal != null && s.sector === "State") rows.push(statBar("First language not English", c.eal,
+    `<b>${Math.round(c.eal)}%</b> of pupils (${oneIn(c.eal)}) · ${compareTxt(c.eal, avg.eal)}`, avg.eal, "#1baf7a",
+    `Pupils whose first language (the one they were first exposed to at home) is not English. It says nothing about how well they speak English now. The mark shows the average for ${kind} schools here: ${Math.round(avg.eal)}%.`));
+  return `<div class="stats">${rows.join("")}${sexHtml(c)}
+    ${(c.fsm != null || c.eal != null) && s.sector === "State" ? `<div class="note stat-key"><b class="avg-key"></b> average for ${kind} schools in Greater Manchester &amp; Cheshire</div>` : ""}</div>`;
 }
 function ethnicHtml(s) {
   const c = s.census || {}; if (!c.eth || !c.eth.length) return "";
