@@ -236,6 +236,9 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
 .salelist a.sv:hover { text-decoration: underline; }
 .salelist a.addr:hover { color: var(--accent); text-decoration-color: currentColor; }
 .salelist td, .salelist th { white-space: nowrap; }
+/* column headings stay visible while the sales list scrolls (the list scrolls inside its own box) */
+.salelist th { position: sticky; top: 0; z-index: 2; background: var(--surface); box-shadow: inset 0 -1px 0 var(--grid); }
+.salelist th:first-child { left: 0; }
 .salelist td:first-child { white-space: normal; min-width: 150px; }
 .epc { display: inline-block; min-width: 16px; text-align: center; font-weight: 700; font-size: 11px; border-radius: 3px; color: #fff; padding: 0 3px; }
 .sch h3 { font-size: 13px; margin: 8px 0 4px; }
