@@ -291,6 +291,8 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
 .sch-row a:hover { text-decoration: underline; }
 .grade { display: inline-flex; align-items: center; gap: 5px; }
 .grade i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+.zinfo { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-size: 12px; max-width: 220px; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+.zinfo .grade { font-size: 12px; }
 .slegend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--ink-2); margin-top: 6px; }
 .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--surface); color: var(--ink); }
 .leaflet-popup-content { font-size: 12px; margin: 10px 12px; }
@@ -377,6 +379,7 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
         </optgroup>
       </select></label>
     <div class="lbl"><span id="l-schools">Schools on map</span><div class="ms" id="f-schools"></div></div>
+    <div class="lbl"><span id="l-zones">Nearest-school zones</span><div class="ms" id="f-zones"></div></div>
     <div class="lbl"><span id="l-transport">Transport on map</span><div class="ms" id="f-transport"></div></div>
     <div class="lbl"><span id="l-noise">Road noise map</span><div class="ms" id="f-noise"></div></div>
     <div class="lbl"><span id="l-flood">Flood risk map</span><div class="ms" id="f-flood"></div></div>
@@ -398,6 +401,7 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
       <div class="slegend" id="nlegend" hidden></div>
       <div class="slegend" id="flegend" hidden></div>
       <div class="slegend" id="alegend" hidden></div>
+      <div class="slegend" id="zlegend" hidden></div>
     </div>
     <div class="side">
       <div class="card">
@@ -524,7 +528,7 @@ const ERAS = [["Pre-war", [0, 1, 2]], ["Post-war", [3, 4, 5, 6]], ["1990s–2000
 // Schools filter values: "P"/"S" (level), "State"/"Private" (funding), "g0"-"g5" (Ofsted colour category)
 const schoolFilterParts = v => ({ lv: v.filter(x => x === "P" || x === "S"), fu: v.filter(x => x === "State" || x === "Private"),
   gr: v.filter(x => /^g\d$/.test(x)).map(x => +x[1]) });
-const DEFAULTS = { hoods: [], pcs: [], lad: [], type: [], tenure: [], built: [], period: ["0"], metric: "price", schools: [], transport: [], bar: "price", priceMin: 0, priceMax: 0, noise: false, flood: [], amen: [] };
+const DEFAULTS = { hoods: [], pcs: [], lad: [], type: [], tenure: [], built: [], period: ["0"], metric: "price", schools: [], transport: [], bar: "price", priceMin: 0, priceMax: 0, noise: false, flood: [], amen: [], zones: [] };
 const state = { ...DEFAULTS, selected: null };
 try {
   const saved = JSON.parse(localStorage.getItem("gm-filters-v2") || "{}");
@@ -635,6 +639,14 @@ F.amen = MultiSelect($("f-amen"), {
     return !v.length ? "Hidden" : v.length === 6 ? "All amenities" : v.length <= 2 ? v.map(x => L[x]).join(", ") : `${v.length} categories`; },
 });
 F.amen.set(state.amen, false);
+F.zones = MultiSelect($("f-zones"), { // one phase at a time: the two sets of zones overlap
+  labelledBy: "l-zones", empty: "Hidden",
+  onChange: v => { const add = v.filter(x => !state.zones.includes(x)); state.zones = add.length ? add.slice(-1) : v.slice(-1);
+    if (state.zones.join() !== v.join()) F.zones.set(state.zones, false); save(); renderZones(); updateSummaries(); },
+  groups: [{ options: [{ value: "P", label: "Primary schools" }, { value: "S", label: "Secondary schools" }] }],
+  summary: v => !v.length ? "Hidden" : v[0] === "P" ? "Primary" : "Secondary",
+});
+F.zones.set(state.zones, false);
 for (const k of ["lad", "type", "tenure", "built", "period", "schools", "transport"]) F[k].set(state[k], false);
 $("f-metric").value = state.metric;
 
@@ -1860,6 +1872,64 @@ function renderAmenities() {
   loadAmen().then(refreshAmen);
 }
 map.on("moveend zoomend", () => { if (state.amen.length) renderAmenities(); });
+// ---------- nearest-school zones (built in build_data.py): for each state primary or secondary, the
+// homes closer to it than to any other. Not official catchment areas, which are not published.
+map.createPane("zones").style.zIndex = 410; // above neighbourhood colours, below flood, noise, stops and schools
+map.getPane("zones").style.pointerEvents = "none"; // clicks still open neighbourhoods; the zone follows the pointer
+const zoneLayer = L.layerGroup().addTo(map), zoneHi = L.layerGroup().addTo(map);
+let zonesLoading = null, zonePolys = {}, zoneAt = null;
+const loadZones = () => window.GM_ZONES ? Promise.resolve() : (zonesLoading ||= loadScript("zones.js"));
+// away from the hover tooltip (above the pointer) on desktop; on phones, clear of the bottom sheet
+const zoneInfo = L.control({ position: compact() ? "topright" : "bottomleft" });
+zoneInfo.onAdd = () => { const d = L.DomUtil.create("div", "zinfo"); L.DomEvent.disableClickPropagation(d); return d; };
+function zoneHtml(z) {
+  const s = SC[z[0]], notes = [s.gender ? `${s.gender.toLowerCase()} only` : "", s.faith ? `${esc(s.faith)} school` : ""].filter(Boolean);
+  return `<div class="note">Nearest ${s.phase === "P" ? "primary" : "secondary"} school here</div><b><a href="#" data-school="${z[0]}">${esc(s.name)}</a></b>
+    <div>${gradeHtml(s)}</div><div class="note">Zone ${z[1] >= 100 ? (z[1] / 100).toFixed(1) + " km²" : z[1] + " ha"}${notes.length ? " · " + notes.join(", ") : ""}</div>`
+    + (notes.length ? `<div class="note">Faith and single-sex schools often admit by other criteria first.</div>` : "");
+}
+function inZone(polys, ll) { // even-odd rule over every ring (outer rings and holes)
+  let inside = false;
+  for (const rings of polys) for (const r of rings)
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++)
+      if ((r[i][0] > ll.lat) !== (r[j][0] > ll.lat) && ll.lng < (r[j][1] - r[i][1]) * (ll.lat - r[i][0]) / (r[j][0] - r[i][0]) + r[i][1]) inside = !inside;
+  return inside;
+}
+function showZone(latlng) {
+  const Z = window.GM_ZONES; if (!Z || !state.zones.length) return;
+  const list = Z[state.zones[0]], cos = Math.cos(latlng.lat * Math.PI / 180);
+  // the zone is normally the nearest listed school's; near the border (schools over it have no zone
+  // here) check the few nearest against the shapes, and nothing outside the covered areas
+  const near = list.map(z => { const s = SC[z[0]], dx = (s.lon - latlng.lng) * cos, dy = s.lat - latlng.lat; return [dx * dx + dy * dy, z]; })
+    .sort((a, b) => a[0] - b[0]).slice(0, 4);
+  const best = (near.find(([, z]) => inZone(z[2], latlng)) || [])[1];
+  if (!best) { zoneAt = null; zoneHi.clearLayers(); zoneInfo.getContainer().hidden = true; return; }
+  if (zoneAt === best) return;
+  zoneAt = best; zoneHi.clearLayers();
+  L.polygon(best[2], { pane: "zones", fill: false, color: "#111", weight: 3, interactive: false }).addTo(zoneHi);
+  const c = zoneInfo.getContainer(); c.hidden = false; c.innerHTML = zoneHtml(best);
+}
+let zoneRaf = 0, zoneLL = null; // once per frame, for the latest pointer position
+map.on("mousemove", e => { zoneLL = e.latlng; if (!state.zones.length || zoneRaf) return; zoneRaf = requestAnimationFrame(() => { zoneRaf = 0; showZone(zoneLL); }); });
+map.on("click", e => { if (state.zones.length) { zoneAt = null; showZone(e.latlng); } });
+function renderZones() {
+  const ph = state.zones[0], lg = $("zlegend");
+  lg.hidden = !ph;
+  zoneLayer.clearLayers(); zoneHi.clearLayers(); zoneAt = null; zonePolys = {};
+  if (!ph) { if (zoneInfo._map) zoneInfo.remove(); return; }
+  if (!zoneInfo._map) zoneInfo.setPosition(compact() ? "topright" : "bottomleft").addTo(map);
+  zoneInfo.getContainer().hidden = true;
+  lg.innerHTML = `<b>Nearest-school zones (state ${ph === "P" ? "primaries" : "secondaries"}):</b><span>the homes closer to each school than to any other, shaded by its Ofsted grade.</span>
+    <span><b>Not official catchment areas</b>: councils here mostly allocate by distance, but the cut-off changes every year and faith, single-sex and oversubscribed schools differ. Check the council's admissions booklet for the "last distance offered".</span>
+    <span>Left out: ${ph === "P" ? "junior-only schools (they admit from linked infant schools)" : "selective grammar schools and 14–19 schools"}. Hover or tap the map to see the zone.</span>`;
+  loadZones().then(() => {
+    if (state.zones[0] !== ph) return;
+    for (const z of window.GM_ZONES[ph]) {
+      const p = L.polygon(z[2], { pane: "zones", color: "#3d3c38", weight: 1, opacity: 0.7, fillColor: GRADE[SC[z[0]].cat].color, fillOpacity: 0.22, interactive: false });
+      zonePolys[z[0]] = p; zoneLayer.addLayer(p);
+    }
+  });
+}
 // nearest everyday places for the area panel (computed in the build; names load with amenities.js)
 const NEAR_LABEL = { "Supermarket": "supermarket", "GP surgery": "GP", "Pharmacy": "pharmacy", "Dentist": "dentist", "Park": "park", "Playground": "playground" };
 function amenSummary(a) {
@@ -1910,7 +1980,7 @@ function updateSummaries() {
     state.built.length ? "built " + F.built.label() : "", state.priceMin || state.priceMax ? priceLabel() : "", F.period.label()];
   $("sum-filters").textContent = f.filter(Boolean).join(" · ");
   const sel = $("f-metric"), metric = sel.options[sel.selectedIndex].text.replace(/^\s*↳\s*/, "").replace(/\s*\(.*\)$/, "");
-  const l = ["Colour: " + metric, state.schools.length ? "Schools" : "", state.transport.length ? "Transport" : "", state.noise ? "Road noise" : "", state.flood.length ? "Flood risk" : "", state.amen.length ? "Amenities" : ""];
+  const l = ["Colour: " + metric, state.schools.length ? "Schools" : "", state.transport.length ? "Transport" : "", state.noise ? "Road noise" : "", state.flood.length ? "Flood risk" : "", state.amen.length ? "Amenities" : "", state.zones.length ? "School zones" : ""];
   $("sum-layers").textContent = l.filter(Boolean).join(" · ");
 }
 
@@ -1932,7 +2002,7 @@ function render() {
   geoLayer.eachLayer(styleLayer);
   const ladKey = state.lad.slice().sort().join("|") + "#" + state.hoods.slice().sort().join("|") + "#" + state.pcs.slice().sort().join("|");
   if (ladKey !== lastLad) { lastLad = ladKey; fitScope(); }
-  renderLabels(); renderLegend(); renderSchools(); renderStops(); renderNoise(); renderFlood(); renderAmenities(); updateSummaries(); renderHoodChips(); renderTrend(); renderTiles(); renderBars(); renderScatter(); renderArea();
+  renderLabels(); renderLegend(); renderSchools(); renderStops(); renderNoise(); renderFlood(); renderAmenities(); renderZones(); updateSummaries(); renderHoodChips(); renderTrend(); renderTiles(); renderBars(); renderScatter(); renderArea();
 }
 render();
 })();

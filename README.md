@@ -78,6 +78,13 @@ catchments). Grades come from the latest Ofsted inspection: report-card grades (
 the older 1–4 grades. Most well-known private schools are inspected by the Independent Schools
 Inspectorate (ISI), which publishes no grades; those show as "Inspected by ISI".
 
+Nearest-school zones (map layer): for each state primary or secondary, the part of the covered
+areas closer to it in a straight line than to any other school of that phase (a Voronoi diagram,
+built in `build_data.py` with shapely into `site/zones.js`). Official catchment areas are not
+published as open data: most councils here allocate places by distance, and the cut-off changes
+every year. Junior-only schools, selective grammar schools and 14–19 schools are left out;
+faith and single-sex schools are kept but flagged, since they often admit by other criteria.
+
 Floor area, rooms, EPC rating and build period come from Energy Performance Certificates. A
 sale is matched to a certificate with the same postcode and the same house/flat numbers (or
 house name); about 98% of sales match. "Rooms" are habitable rooms, not bedrooms. Price per m²

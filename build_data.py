@@ -10,6 +10,7 @@ Outputs (site/):
   boundaries.js  LSOA polygons
   schools.js     schools, Ofsted grades, pupil census
   stops.js       bus, tram and rail stops
+  zones.js       nearest-school zones (state primaries and secondaries), loaded when shown
 
 Run:  .venv/bin/python -I build_data.py
 """
@@ -21,6 +22,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from pyproj import Transformer
+import shapely
+from shapely.geometry import MultiPoint, shape
+from shapely.ops import transform as shp_transform
 
 sys.path.insert(0, str(Path(__file__).parent))
 from pipeline_common import (AGE_BANDS, EXT, LADS, RATINGS, REGIONS, SALES_FROM, SCHOOL_PAD, SITE,  # noqa: E402
@@ -300,6 +304,41 @@ for i, a in enumerate(areas):
 n_priv = sum(s["sector"] == "Private" for s in schools)
 print(f"Schools: {len(schools) - n_priv:,} state and {n_priv:,} private in or near the covered areas")
 (OUT / "schools.js").write_text("window.GM_SCHOOLS=" + json.dumps(schools, separators=(",", ":")) + ";")
+
+# Nearest-school zones: for each state primary and secondary, the part of the covered areas that is
+# closer to it (straight line) than to any other school of that phase. A rough stand-in for
+# catchment areas, which are not published as open data (most councils here allocate places by
+# distance, and the cut-off moves every year). Schools just over the border take part so zones at
+# the edge are right; zones are clipped to the covered areas. Left out: junior-only schools (they
+# admit at 7 from linked infant schools), selective grammar schools (entry by test), and 14-19
+# schools (UTCs, studio schools).
+region = shapely.union_all([shp_transform(lambda x, y: to_bng.transform(x, y), shape(f["geometry"]))
+                            for f in geo["features"]]).buffer(0)
+zones = {}
+for ph in ("P", "S"):
+    zidx = [j for j, s in enumerate(schools) if s["sector"] == "State" and s["phase"] == ph
+           and s["admissions"] != "Selective" and s["ages"] and int(s["ages"].split("-")[0]) <= (5 if ph == "P" else 11)]
+    pts = sch.loc[zidx, ["e", "n"]].to_numpy()
+    pts = pts + np.arange(len(pts))[:, None] * 1e-3  # split schools sharing one site
+    cells = shapely.voronoi_polygons(MultiPoint(pts), extend_to=region.envelope.buffer(5000), ordered=True).geoms
+    out = []
+    for j, cell in zip(zidx, cells):
+        z = cell.intersection(region).simplify(8)
+        if z.is_empty or z.area < 100:
+            continue
+        polys = [z] if z.geom_type == "Polygon" else [g for g in getattr(z, "geoms", []) if g.geom_type == "Polygon"]
+        parts = []  # Leaflet multipolygon: polygons -> rings (outer first, then holes) -> [lat, lon]
+        for poly in polys:
+            rings = []
+            for ring in [poly.exterior, *poly.interiors]:
+                lon, lat = to_wgs.transform(*np.array(ring.coords).T)
+                rings.append([[round(b, 5), round(a, 5)] for a, b in zip(lon, lat)])
+            parts.append(rings)
+        if parts:  # [school index, area in hectares, polygons]
+            out.append([j, int(round(z.area / 1e4)), parts])
+    zones[ph] = out
+    print(f"Nearest-school zones ({'primary' if ph == 'P' else 'secondary'}): {len(out):,}")
+(OUT / "zones.js").write_text("window.GM_ZONES=" + json.dumps(zones, separators=(",", ":")) + ";")
 
 # ---------------------------------------------------------------- public transport
 # DfT NaPTAN stops: active bus stops, Metrolink tram stops and National Rail stations.
