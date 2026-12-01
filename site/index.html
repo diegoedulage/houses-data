@@ -193,6 +193,21 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
 .sq { display: block; border: 2px solid #fff; box-sizing: border-box; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
 .tag { font-size: 10px; font-weight: 600; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; color: var(--ink-2); margin-left: 4px; }
 .sch { margin-top: 10px; }
+/* area panel: one foldable section per topic */
+.asec { margin-top: 10px; }
+.asec > summary { display: flex; align-items: center; gap: 8px; padding: 8px 10px; cursor: pointer; list-style: none; border-radius: 8px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent); border: 1px solid var(--grid); }
+.asec > summary::-webkit-details-marker { display: none; }
+.asec > summary::after { content: ""; margin-left: auto; flex: none; width: 7px; height: 7px; border-right: 1.5px solid var(--ink-2);
+  border-bottom: 1.5px solid var(--ink-2); transform: rotate(45deg); transition: transform .15s; }
+.asec:not([open]) > summary::after { transform: rotate(-45deg); }
+.asec > summary:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.asec-ic { flex: none; display: inline-flex; }
+.asec-ic .lg-ic { width: 20px; height: 20px; border-radius: 5px; }
+.asec-t { font-weight: 600; font-size: 14px; flex: none; }
+.asec-s { font-size: 12px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asec-b { padding: 6px 2px 4px; }
+.asec-b > .sch:first-child, .asec-b > .deciles:first-child { margin-top: 0; }
 [hidden] { display: none !important; }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin: 6px 0 2px; }
 .seg button { font: inherit; font-size: 12px; background: var(--surface); color: var(--ink-2); border: 0; padding: 4px 10px; cursor: pointer; }
@@ -991,6 +1006,22 @@ function tenureMix(idx) {
   idx.forEach(k => { lh += S.l[k]; if (S.t[k] !== 3) { houses++; lhHouse += S.l[k]; } });
   return `Leasehold: ${Math.round(lh / idx.length * 100)}% of sales` + (houses ? ` (${Math.round(lhHouse / houses * 100)}% of houses)` : "");
 }
+// Area panel sections: open/closed choice is remembered across areas and visits
+let secOpen = {};
+try { secOpen = JSON.parse(localStorage.getItem("gm-area-sections") || "{}"); } catch (e) {}
+const SEC_ICON = {
+  overview: () => `<span class="lg-ic" style="background:#eb6834"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.5 11.2h2.8V21h5v-5.8h3.4V21h5v-9.8h2.8z" fill="#fff"/></svg></span>`,
+  deprivation: () => `<span class="lg-ic" style="background:#c43b3b"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="12" width="4" height="8" rx="1" fill="#fff"/><rect x="10" y="7" width="4" height="13" rx="1" fill="#fff"/><rect x="16" y="3" width="4" height="17" rx="1" fill="#fff"/></svg></span>`,
+  transport: () => legendIcon("train", "#6250d6"),
+  schools: () => legendIcon("school", "#2fa83a"),
+  sales: () => `<span class="lg-ic" style="background:#2a78d6"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v3H4zM4 10.5h16v3H4zM4 16h16v3H4z" fill="#fff"/></svg></span>`,
+};
+function section(id, title, summary, body) {
+  if (!body) return "";
+  return `<details class="asec" data-sec="${id}"${secOpen[id] === false ? "" : " open"}>
+    <summary><span class="asec-ic">${SEC_ICON[id]()}</span><span class="asec-t">${title}</span><span class="asec-s">${summary}</span></summary>
+    <div class="asec-b">${body}</div></details>`;
+}
 function renderArea() {
   const i = state.selected, box = $("area");
   if (i == null) { updateHouses(); box.innerHTML = `<h2>Neighbourhood</h2><p class="empty">Select an area on the map or a dot in the chart.</p>`; return; }
@@ -998,7 +1029,8 @@ function renderArea() {
   const typeCount = [0, 0, 0, 0, 0]; g.idx.forEach(k => typeCount[S.t[k]]++);
   box.innerHTML = `<div class="row"><h2>${a.hood || a.name}</h2><button class="link" id="clear-area">Clear</button></div>
     <div class="note">${a.name} · ${a.lad} · ${a.code} · IMD rank ${a.rank.toLocaleString("en-GB")} of 33,755</div>
-    <div class="row" style="margin-top:8px"><div><div class="note">Median price</div><div style="font-size:20px;font-weight:600">${gbp(g.median)}</div></div>
+    ${section("overview", "Overview", `${gbp(g.median)} median · ${g.prices.length} sales`, `
+    <div class="row" style="margin-top:2px"><div><div class="note">Median price</div><div style="font-size:20px;font-weight:600">${gbp(g.median)}</div></div>
       <div style="text-align:right"><div class="note">Sales in period</div><div style="font-size:20px;font-weight:600">${g.prices.length}</div></div></div>
     ${g.ppm.length ? `<div class="row" style="margin-top:6px"><div><div class="note">Median per m²</div><div style="font-size:16px;font-weight:600">${VALUE.ppm.long(g.ppmMed)}</div></div>
       <div style="text-align:right"><div class="note">Median floor area</div><div style="font-size:16px;font-weight:600">${VALUE.size.long(g.sizeMed)}</div></div></div>
@@ -1006,13 +1038,16 @@ function renderArea() {
     <div class="note">${typeCount.map((c, k) => c ? `${TYPE_NAMES[k]} ${c}` : "").filter(Boolean).join(" · ") || "No sales for this selection"}</div>
     ${g.idx.length ? `<div class="note">${tenureMix(g.idx)}</div>` : ""}
     ${a.noisy != null ? `<div class="note">Road noise: ${a.noisy}% of homes sold are at 55 dB or more${noiseMix(g.idx)}</div>` : ""}
-    ${a.flood != null ? `<div class="note">Flood risk: ${a.flood}% of homes sold are at medium or high risk (rivers, sea or surface water)</div>` : ""}
+    ${a.flood != null ? `<div class="note">Flood risk: ${a.flood}% of homes sold are at medium or high risk (rivers, sea or surface water)</div>` : ""}`)}
+    ${section("deprivation", "Deprivation", `IMD decile ${a.imd} of 10 · rank ${a.rank.toLocaleString("en-GB")}`, `
     <div class="deciles">${DOM_ROWS.map(([k, label]) => `<span>${label}</span><span class="dbar" title="Decile ${a[k]}">${Array.from({ length: 10 }, (_, d) => `<i style="${d < a[k] ? `background:${DECILE[a[k] - 1]}` : ""}"></i>`).join("")}<b style="margin-left:4px;width:16px;text-align:right">${a[k]}</b></span>`).join("")}</div>
-    <div class="note">Deciles: 1 = most deprived 10% in England</div>
-    ${transportHtml(a)}
-    ${schoolsHtml(a)}
-    <h3 style="font-size:13px;margin:12px 0 0">Sales</h3>
-    <div class="salelist" id="salelist"><p class="note">Loading sales…</p></div>`;
+    <div class="note">Deciles: 1 = most deprived 10% in England</div>`)}
+    ${section("transport", "Public transport", transportSummary(a), transportHtml(a))}
+    ${section("schools", "Nearest schools", schoolsSummary(a), schoolsHtml(a))}
+    ${section("sales", "Sales", `${g.idx.length.toLocaleString("en-GB")} in the selected period`, `<div class="salelist" id="salelist"><p class="note">Loading sales…</p></div>`)}`;
+  box.querySelectorAll("details.asec").forEach(d => d.addEventListener("toggle", () => {
+    secOpen[d.dataset.sec] = d.open; try { localStorage.setItem("gm-area-sections", JSON.stringify(secOpen)); } catch (e) {}
+  }));
   $("clear-area").onclick = () => { state.selected = null; geoLayer.eachLayer(styleLayer); renderArea(); renderScatter(); renderTrend(); };
   loadAddresses().then(() => {
     if (state.selected !== i) return;
@@ -1442,7 +1477,7 @@ function schoolsHtml(a) {
     return `<div class="sch-row"><span><a href="#" data-school="${j}">${esc(s.name)}</a>${s.sector === "Private" ? ` <span class="note">${PHASE[s.phase]}${s.ages ? `, ${s.ages}` : ""}</span>` : ""}${pupilCount(s) ? ` <span class="note">· ${pupilCount(s).toLocaleString("en-GB")} pupils</span>` : ""}</span><span class="note">${km(d)}</span>
       <span>${gradeHtml(s)}</span><span class="note">${fmtISO(s.date)}</span></div>`; };
   const pick = f => a.sch.filter(([j]) => f(SC[j])).map(row).join("") || `<p class="note">None nearby.</p>`;
-  return `<div class="sch"><h3 style="font-size:13px;margin:12px 0 0">Nearest schools</h3>
+  return `<div class="sch">
     <div class="note">Straight-line distance from the area's centre. Not official catchment areas: check the council's admissions criteria.</div>
     <h3>State primary</h3>${pick(s => s.sector === "State" && s.phase === "P")}
     <h3>State secondary</h3>${pick(s => s.sector === "State" && s.phase === "S")}
@@ -1591,10 +1626,19 @@ const nearestStation = a => {
   const [rj, rd] = a.tr.r, [tj, td] = a.tr.t;
   return rd <= td ? { name: ST.name[rj] + " (train)", d: rd } : { name: ST.name[tj] + " (tram)", d: td };
 };
+function transportSummary(a) {
+  if (!a.tr) return "";
+  return [`train ${km(a.tr.r[1])}`, a.tr.t[1] <= 15000 ? `tram ${km(a.tr.t[1])}` : "", `${a.tr.b400} bus stops within 400 m`].filter(Boolean).join(" · ");
+}
+function schoolsSummary(a) {
+  if (!a.sch || !a.sch.length) return "";
+  const near = f => { const x = a.sch.find(([j]) => f(SC[j])); return x ? km(x[1]) : "–"; };
+  return `primary ${near(s => s.sector === "State" && s.phase === "P")} · secondary ${near(s => s.sector === "State" && s.phase === "S")} · private ${near(s => s.sector === "Private")}`;
+}
 function transportHtml(a) {
   if (!a.tr) return "";
   const row = ([j, d], label) => `<div class="sch-row"><span><a href="#" data-stop="${j}">${esc(ST.name[j])}</a> <span class="note">${label}</span></span><span class="note">${km(d)}</span></div>`;
-  return `<div class="sch"><h3 style="font-size:13px;margin:12px 0 0">Public transport</h3>
+  return `<div class="sch">
     <div class="note">Straight-line distance from the area's centre.</div>
     ${row(a.tr.r, "train station")}
     ${a.tr.t[1] <= 15000 ? row(a.tr.t, "Metrolink tram stop") : ""}
