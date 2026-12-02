@@ -41,6 +41,7 @@ years that changed.
 | `stop_lines.parquet` | Bus and tram lines serving each stop, with main destinations | DfT Bus Open Data Service, TfGM (GTFS) |
 | `noise/*.png` | Road (`lden_`), rail and aircraft noise map tiles (Lden, 10 m) | Defra Round 4 |
 | `amenities.parquet` | Places in six categories (attractions, services, food & drink, leisure, shopping, healthcare) | OpenStreetMap via Geofabrik |
+| `ground/coal_*.wkb` | Coal mining Development High Risk Area and the rest of the Coal Mining Reporting Area (British National Grid) | Coal Authority (Mining Remediation Authority) |
 | `flood/*.png` | Flood risk map tiles: rivers and sea, surface water (10 m) | Environment Agency, NaFRA 2025 |
 
 ## Updating
@@ -99,6 +100,12 @@ Price per m² over time: mean £/m² per area, year (1995 onwards) and property 
 sales with an EPC floor area (`site/trends.js`, stored as sums and counts so any selection combines
 exactly). Sales before 2008, when EPCs started, use the home's first certificate. Values under
 £300 or over £20,000 per m² are left out.
+
+Coal mining: the Coal Authority's (now Mining Remediation Authority) Development High Risk Area and
+Development Low Risk Area, which together make the Coal Mining Reporting Area (`fetch_ground.py`).
+Each home is in a high risk area (recorded mine entries or shallow workings that may affect the
+surface), elsewhere in the reporting area (low risk), or outside the coalfield. Shown on house
+popups, in the sales table's Ground column, per area, and as a map layer (`site/coal.js`).
 
 Flood risk: the Environment Agency's National Flood Risk Assessment (2025), rivers and sea and
 surface water, read from map tiles (`fetch_flood.py`) at each home's 10 m square (taking the highest band nearby

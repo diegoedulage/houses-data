@@ -11,6 +11,7 @@ Outputs (site/):
   schools.js     schools, Ofsted grades, pupil census
   stops.js       bus, tram and rail stops
   zones.js       nearest-school zones (state primaries and secondaries), loaded when shown
+  coal.js        coal mining risk areas (Coal Authority), loaded when shown
 
 Run:  .venv/bin/python -I build_data.py
 """
@@ -576,11 +577,45 @@ if (EXT / "flood").exists():
 else:
     print("No flood tiles (data/extracts/flood/): run fetch_flood.py, then make_extracts.py flood")
 
+# ---------------------------------------------------------------- coal mining (ground stability)
+# Coal Authority coal mining risk areas (fetch_ground.py -> make_extracts.py ground). Each placed home
+# is 2 = in a Development High Risk Area (recorded mine entries or shallow workings that may affect
+# the surface), 1 = elsewhere in the Coal Mining Reporting Area (low risk), 0 = outside the
+# coalfield, -1 = not placed. The map layer (site/coal.js) uses the same shapes, simplified to 5 m.
+coal = np.full(len(sales), -1, dtype=int)
+coal_geo = {}
+if (EXT / "ground" / "coal_high.wkb").exists():
+    placed_k = np.where(np.array(sale_lat) != 0)[0]
+    coal[placed_k] = 0
+    for code, k in ((1, "low"), (2, "high")):
+        g = shapely.from_wkb((EXT / "ground" / f"coal_{k}.wkb").read_bytes())
+        shapely.prepare(g)
+        inside = shapely.contains_xy(g, sx_[placed_k], sy_[placed_k])
+        coal[placed_k[inside]] = np.maximum(coal[placed_k[inside]], code)
+        polys = []  # Leaflet multipolygon: polygons -> rings -> [lat, lon]
+        for poly in getattr(g.simplify(5), "geoms", [g.simplify(5)]):
+            if poly.geom_type != "Polygon" or poly.area < 25:
+                continue
+            rings = []
+            for ring in [poly.exterior, *poly.interiors]:
+                lon, lat = to_wgs.transform(*np.array(ring.coords).T)
+                rings.append([[round(b, 5), round(a, 5)] for a, b in zip(lon, lat)])
+            polys.append(rings)
+        coal_geo[k] = polys
+    (OUT / "coal.js").write_text("window.GM_COAL=" + json.dumps(coal_geo, separators=(",", ":")) + ";")
+    print(f"Coal mining: {(coal == 2).sum() / max(len(placed_k), 1):.1%} of placed sales in a high risk area, "
+          f"{(coal >= 1).sum() / max(len(placed_k), 1):.1%} in the reporting area")
+else:
+    print("No coal mining areas (data/extracts/ground/): run fetch_ground.py, then make_extracts.py ground")
+
 sales_idx_area = np.array([idx[c] for c in sales.lsoa21cd])
 for i, a in enumerate(areas):
     z = noise[(sales_idx_area == i) & (noise >= 0)]
     a["noisy"] = round(float((z >= 4).mean()) * 100) if len(z) else None  # % of sold homes at 55 dB+
     placed = (sales_idx_area == i) & (np.array(sale_lat) != 0)
+    if placed.any() and (coal >= 0).any():  # % of placed homes in the coal mining high risk area / reporting area
+        a["coalHigh"] = round(float((coal[placed] == 2).mean()) * 100, 1)
+        a["coalArea"] = round(float((coal[placed] >= 1).mean()) * 100)
     for key, name in (("zr", "railNoisy"), ("za", "airNoisy")):  # % of placed homes at 55 dB+ (no band = quieter)
         a[name] = round(float((noise_src[key][placed] >= 4).mean()) * 100, 1) if placed.any() else None
     a["flood"] = round(float(((flood_r[placed] >= 2) | (flood_s[placed] >= 2)).mean()) * 100) if placed.any() else None
@@ -613,6 +648,7 @@ data = {
         "g": sales.g.astype(int).tolist(),
         "fr": flood_r.tolist(),              # flood risk from rivers and sea, index into FLOOD_BANDS (-1 = none)
         "fs": flood_s.tolist(),              # flood risk from surface water (-1 = none)
+        "cm": coal.tolist(),                 # coal mining: 2 high risk area, 1 reporting area (low risk), 0 outside, -1 unknown
         "zr": noise_src["zr"].tolist(),      # rail noise band (-1 = unknown)
         "za": noise_src["za"].tolist(),      # aircraft noise band (-1 = outside the airports' contours)
         "z": noise.tolist(),                 # road noise band index into NOISE_BANDS (-1 = unknown)   # construction age band index into AGE_BANDS

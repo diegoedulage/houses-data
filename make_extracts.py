@@ -411,9 +411,30 @@ def step_amenities():
     return True
 
 
+def step_ground():
+    """Coal Authority coal mining risk areas (from fetch_ground.py): each set merged into one shape,
+    clipped to the covered areas (+200 m) and simplified to 2 m, saved as WKB in British National Grid."""
+    files = {k: RAW / "ground" / f"coal_{k}.geojson" for k in ("high", "low")}
+    if not all(f.exists() for f in files.values()):
+        return False
+    import shapely
+    from shapely.geometry import shape
+    to_bng = Transformer.from_crs(4326, 27700, always_xy=True)
+    geo = json.loads((EXT / "lsoa_2021.geojson").read_text())
+    region = shapely.union_all([shapely.transform(shape(f["geometry"]), lambda c: np.column_stack(to_bng.transform(c[:, 0], c[:, 1])))
+                                for f in geo["features"]]).buffer(200)
+    (EXT / "ground").mkdir(parents=True, exist_ok=True)
+    for k, f in files.items():
+        feats = json.loads(f.read_text())["features"]
+        u = shapely.union_all([shape(x["geometry"]).buffer(0) for x in feats]).intersection(region).simplify(2)
+        (EXT / "ground" / f"coal_{k}.wkb").write_bytes(shapely.to_wkb(u))
+        print(f"  ground/coal_{k}.wkb: {len(feats):,} areas, {u.area / 1e6:,.0f} km²")
+    return True
+
+
 STEPS = {"lookup": step_lookup, "geo": step_geo, "iod": step_iod, "ppd": step_ppd, "epc": step_epc,
          "uprn": step_uprn, "schools": step_schools, "census": step_census, "naptan": step_naptan, "lines": step_lines,
-         "noise": step_noise, "flood": step_flood, "amenities": step_amenities}
+         "noise": step_noise, "flood": step_flood, "amenities": step_amenities, "ground": step_ground}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

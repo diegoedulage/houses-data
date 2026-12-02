@@ -15,7 +15,7 @@ What changes over time, and what this does about it:
                  re-downloaded; Ofsted and census URLs in download_data.sh when a new release is out
   Transport      NaPTAN changes slowly; bus/tram timetables (lines per stop) weekly -> both re-downloaded
   Amenities      OpenStreetMap changes daily -> county extracts re-downloaded (~90 MB)
-Deprivation (IoD 2025), boundaries, names and noise maps only change with new national releases.
+Deprivation (IoD 2025), boundaries, names, noise maps and coal mining areas only change with new national releases.
 """
 import argparse
 import datetime as dt

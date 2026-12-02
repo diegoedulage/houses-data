@@ -107,6 +107,8 @@ rm -rf "$tmp"
 .venv/bin/python -I fetch_noise.py
 # Environment Agency flood risk maps (NaFRA 2025: rivers and sea, surface water), 84 map tiles
 .venv/bin/python -I fetch_flood.py
+# Coal Authority coal mining risk areas (Development High and Low Risk Areas), ~33 MB
+.venv/bin/python -I fetch_ground.py
 
 # Layer 2: small extracts for the covered area (steps without raw data, e.g. EPC, keep their extract)
 .venv/bin/python -I make_extracts.py

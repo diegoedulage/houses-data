@@ -13,6 +13,7 @@ decide what can be shared, not legal advice.
 | OS Open UPRN | OGL (OS OpenData) | Free use with OS attribution. |
 | DfT Bus Open Data Service timetables (GTFS, bus lines per stop) | OGL | Free use with attribution. |
 | Transport for Greater Manchester timetables (GTFS, Metrolink lines per stop) | **Open Database Licence (ODbL) v1.0**, as labelled on the download (the dataset page also mentions OGL) | Attribution required, and **share-alike**: the derived tram rows in `data/extracts/stop_lines.parquet` (`mode == "t"`) are made available under ODbL v1.0. Enquiries: opendata@tfgm.com. |
+| Coal Authority / Mining Remediation Authority coal mining risk areas (Development High and Low Risk Areas) | OGL | Free use with attribution. Shows where coal mining may affect ground stability; not a coal mining search or survey. |
 | Environment Agency flood risk (NaFRA 2025, rivers and sea, surface water) | OGL | Free use with attribution. Modelled risk, not a guarantee; insurers and lenders use their own data. |
 | OpenStreetMap amenities (via Geofabrik) | **Open Database Licence (ODbL) v1.0** | Attribution "© OpenStreetMap contributors" (in the footer), and **share-alike**: `data/extracts/amenities.parquet` and `site/amenities.js` are derived databases, made available under ODbL v1.0. |
 | IoD 2025, DfE schools register and census, Ofsted outcomes, DfT NaPTAN, Defra noise maps, House of Commons Library MSOA names | OGL | Free use with attribution. |
