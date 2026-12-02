@@ -112,9 +112,13 @@ if em_all is not None:
     sales["e"] = sales.id.map(em.rating).fillna(-1).astype(int)
     sales["g"] = sales.id.map(em.age_band).fillna(-1).astype(int)
     sales["uprn"] = sales.id.map(em.uprn).fillna("")
+    # running costs on the certificate (£/year at the prices when assessed, and that year), potential
+    # rating, heating type (HEAT_TYPES) and solar panels
+    for col_, src_, na_ in [("ec", "cost", 0), ("ey", "cost_year", 0), ("ep", "potential", -1), ("eh", "heat", -1), ("pv", "pv", 0)]:
+        sales[col_] = sales.id.map(em[src_]).fillna(na_).astype(int) if src_ in em else na_
     print(f"EPC matched: {(sales.f > 0).mean():.0%} of sales")
 else:
-    sales[["f", "r", "e", "g"]] = [0, 0, -1, -1]
+    sales[["f", "r", "e", "g", "ec", "ey", "ep", "eh", "pv"]] = [0, 0, -1, -1, 0, 0, -1, -1, 0]
     sales["uprn"] = ""
     print("No EPC matches (data/extracts/epc_matches/): sizes and ratings left empty")
 
@@ -324,8 +328,22 @@ if (EXT / "schools" / "performance.parquet").exists():
             s_["res"] = {k: v for k, v in (("ks2", ks2), ("ks4", ks4)) if v}
             n_perf += 1
     print(f"School results: {n_perf:,} schools with KS2 or KS4 results")
+# admissions (make_extracts.py admissions): places, first-choice applications and first-choice offers
+adm_year = None
+if (EXT / "schools" / "admissions.parquet").exists():
+    ad = pd.read_parquet(EXT / "schools" / "admissions.parquet")
+    adm_year = ad.year.iloc[0] if len(ad) else None
+    adm = {r.urn: [int(r.places), int(r.first_apps), int(r.first_offers)] for r in ad.itertuples()
+           if pd.notna(r.places) and pd.notna(r.first_apps) and pd.notna(r.first_offers)}
+    n_adm = 0
+    for s_ in schools:
+        if str(s_["urn"]) in adm:
+            s_["adm"] = adm[str(s_["urn"])]
+            n_adm += 1
+    print(f"Admissions: {n_adm:,} schools with first-choice applications and offers")
 (OUT / "schools.js").write_text("window.GM_SCHOOLS=" + json.dumps(schools, separators=(",", ":")) + ";"
-                                + "window.GM_RESULTS_ENGLAND=" + json.dumps(perf_eng) + ";")
+                                + "window.GM_RESULTS_ENGLAND=" + json.dumps(perf_eng) + ";"
+                                + "window.GM_ADM_YEAR=" + json.dumps(adm_year) + ";")
 
 # Nearest-school zones: for each state primary and secondary, the part of the covered areas that is
 # closer to it (straight line) than to any other school of that phase. A rough stand-in for
@@ -438,7 +456,35 @@ NEAREST_KINDS = ["Supermarket", "GP surgery", "Pharmacy", "Dentist", "Park", "Pl
 if (EXT / "amenities.parquet").exists():
     am = pd.read_parquet(EXT / "amenities.parquet").reset_index(drop=True)
     kinds = sorted(am.kind.unique())
+    # CQC overall rating for GP surgeries: same postcode (and, if several, the closest name), else the
+    # same postcode district with clearly matching name words
+    am_cqc = [""] * len(am)
+    if (EXT / "cqc_gp.parquet").exists():
+        cq = pd.read_parquet(EXT / "cqc_gp.parquet")
+        words = lambda t: set(re.findall(r"[a-z]{3,}", str(t).lower())) - {"the", "surgery", "medical", "centre", "center", "practice", "health", "group", "and", "doctors", "family"}
+        gp_ix = np.where(am.kind.to_numpy() == "GP surgery")[0]
+        ae, an = to_bng.transform(am.lon.to_numpy(), am.lat.to_numpy())
+        pc_lsoa = dict(zip(lookup.pcds, lookup.lsoa21cd))
+        cq_xy = {p_: tuple(ax[idx[pc_lsoa[p_]]]) for p_ in cq.postcode if pc_lsoa.get(p_) in idx}  # area centre of each CQC postcode
+        code = {"Outstanding": "O", "Good": "G", "Requires improvement": "R", "Inadequate": "I"}
+        used = 0
+        for j in gp_ix:
+            pc, nw = str(am.postcode.iat[j]).upper().strip(), words(am.name.iat[j])
+            cand = cq[cq.postcode == pc]
+            if not len(cand) and nw:
+                dist = pc.split(" ")[0]
+                cand = cq[cq.postcode.str.split(" ").str[0].eq(dist)]
+                cand = cand[[len(nw & words(n)) >= max(1, len(nw) // 2) for n in cand.name]]
+            if not len(cand) and nw:  # no usable postcode: same name words, CQC postcode's area within 2.5 km
+                cand = cq[[len(nw & words(n)) >= max(1, len(nw) // 2) for n in cq.name]]
+                cand = cand[[np.hypot(*(np.array(cq_xy.get(p_, (1e9, 1e9))) - np.array([ae[j], an[j]]))) <= 2500 for p_ in cand.postcode]]
+            if len(cand):
+                r = cand.iloc[int(np.argmax([len(nw & words(n)) for n in cand.name]))]
+                am_cqc[j] = f"{code.get(r.rating, '')}|{r.date}|{r.cqc_id}|{r['name']}"
+                used += 1
+        print(f"CQC: {used} of {len(gp_ix)} GP surgeries on the map matched to a CQC rating")
     (OUT / "amenities.js").write_text("window.GM_AMEN=" + json.dumps({
+        "cqc": am_cqc,
         "kinds": kinds, "cats": AMENITY_CATS,
         "c": [AMENITY_CATS.index(c) for c in am.cat], "k": [kinds.index(k) for k in am.kind],
         "name": am.name.tolist(), "lat": am.lat.tolist(), "lon": am.lon.tolist(),
@@ -456,6 +502,8 @@ if (EXT / "amenities.parquet").exists():
                 j = ix[np.argmin(d[ix])]
                 near[k] = [int(j), int(round(d[j], -1))]
         a["am"] = {"near": near, "food800": int((food & (d <= 800)).sum())}
+        if "GP surgery" in near and am_cqc[near["GP surgery"][0]]:
+            a["am"]["gpr"] = am_cqc[near["GP surgery"][0]].split("|")[0]
     print(f"Amenities: {len(am):,} places from OpenStreetMap (site/amenities.js {(OUT / 'amenities.js').stat().st_size / 1e6:.1f} MB)")
 
 # ---------------------------------------------------------------- noise (road, rail, aircraft)
@@ -656,6 +704,21 @@ else:
     print("No clay shrink-swell hexagons (data/extracts/ground/shrink_swell.parquet): see README")
 
 sales_idx_area = np.array([idx[c] for c in sales.lsoa21cd])
+# energy per area (sold homes with an EPC): share rated C or better, most common heating, median
+# running costs on certificates assessed since 2023 (older ones used older, lower energy prices)
+_e, _h, _c, _y = sales.e.to_numpy(), sales.eh.to_numpy(), sales.ec.to_numpy(), sales.ey.to_numpy()
+for i, a in enumerate(areas):
+    m = (sales_idx_area == i) & (_e >= 0)
+    if m.sum() >= 5:
+        en = {"c_plus": round(float((_e[m] <= 2).mean()) * 100), "n": int(m.sum())}
+        hh = _h[m][_h[m] >= 0]
+        if len(hh):
+            top = np.bincount(hh, minlength=8)
+            en["heat"] = [int(top.argmax()), round(float(top.max() / len(hh)) * 100)]
+        cc = _c[m & (_y >= 23) & (_c > 0)]
+        if len(cc) >= 3:
+            en["cost"] = int(round(float(np.median(cc)), -1))
+        a["en"] = en
 for i, a in enumerate(areas):
     z = noise[(sales_idx_area == i) & (noise >= 0)]
     a["noisy"] = round(float((z >= 4).mean()) * 100) if len(z) else None  # % of sold homes at 55 dB+
@@ -682,6 +745,30 @@ if (EXT / "commute.parquet").exists():
             if pd.notna(r.commute_min):
                 a["cc"] = int(r.commute_min)
     print(f"Commute: {sum('cc' in a for a in areas):,} areas with a bus/tram time to the city centre")
+
+# ---------------------------------------------------------------- Census 2021 profile (make_extracts.py census2021)
+CENSUS_KEYS = ["age_0_15", "age_16_29", "age_30_64", "age_65", "median_age", "hh_single", "hh_children", "hh_66",
+               "own_outright", "own_mortgage", "rent_social", "rent_private", "no_car", "cars_2", "work_home", "work_car",
+               "work_bus", "work_train", "work_tram", "work_walk_cycle", "degree", "no_quals", "health_good", "health_bad",
+               "eth_white", "eth_asian", "eth_black", "eth_mixed", "eth_other", "prof", "students"]
+census_avg = None
+if (EXT / "census2021_lsoa.parquet").exists():
+    ce = pd.read_parquet(EXT / "census2021_lsoa.parquet").set_index("lsoa21cd")
+    for a in areas:
+        if a["code"] in ce.index:
+            r = ce.loc[a["code"]]
+            a["ce"] = [round(float(r[k]), 1) for k in CENSUS_KEYS]
+            a["hh"] = int(r.households)
+    census_avg = {k: round(float(ce[k].mean()), 1) for k in CENSUS_KEYS}
+    print(f"Census 2021: {sum('ce' in a for a in areas):,} areas")
+# turnover: standard sales a year per 100 households (Census 2021), over the full calendar years
+_yrs = sales.date.dt.year
+_full = [y for y in sorted(_yrs.unique()) if ((sales.date.dt.year == y) & (sales.date.dt.month == 12)).any()]
+if _full:
+    _cnt = np.bincount(sales_idx_area[_yrs.isin(_full).to_numpy()], minlength=len(areas))
+    for i, a in enumerate(areas):
+        if a.get("hh"):
+            a["to"] = round(_cnt[i] / len(_full) / a["hh"] * 100, 1)
 
 # ---------------------------------------------------------------- crime (make_extracts.py crime)
 # Cheshire: police.uk street-level crime, last 12 months per neighbourhood by group, rate per 1,000
@@ -721,6 +808,113 @@ if (EXT / "crime" / "police_uk_lsoa_month.parquet").exists():
     print(f"Crime: {sum('cr' in a for a in areas):,} Cheshire areas with police.uk crime ({last12[0]} to {last12[-1]}); "
           f"Cheshire {crime_meta['cheshire']['rate']} crimes per 1,000 residents; council rates for {len(crime_council) - 2} councils")
 
+# ---------------------------------------------------------------- environment, heritage, council tax
+placed_i = np.where(np.array(sale_lat) != 0)[0]
+n_s = len(sales)
+# air (Defra 1 km background, 2026): NO2 and PM2.5 at each home's 1 km square, and at each area's centre
+aq_no2 = np.full(n_s, -1, dtype=int)
+if (EXT / "environment" / "air_2026.parquet").exists():
+    air = pd.read_parquet(EXT / "environment" / "air_2026.parquet")
+    for c_ in ["x", "y", "no2", "pm25"]:
+        air[c_] = pd.to_numeric(air[c_], errors="coerce")
+    air = air.dropna()
+    cell = {(int(x), int(y)): (n2, pm) for x, y, n2, pm in air[["x", "y", "no2", "pm25"]].itertuples(index=False)}
+    key = lambda x, y: (int(x // 1000 * 1000 + 500), int(y // 1000 * 1000 + 500))
+    for k in placed_i:
+        v = cell.get(key(sx_[k], sy_[k]))
+        if v:
+            aq_no2[k] = int(round(v[0] * 10))
+    for i, a in enumerate(areas):
+        v = cell.get(key(*ax[i]))
+        if v:
+            a["aq"] = [round(v[0], 1), round(v[1], 1)]
+    # map layer: 1 km squares (NO2), only those touching the covered areas
+    # each 1 km square as its 4 corners in lat/lon (computed here so the browser needs no projection code)
+    xs_, ys_ = air.x.to_numpy(), air.y.to_numpy()
+    corners = [to_wgs.transform(xs_ + dx, ys_ + dy) for dx, dy in [(-500, -500), (500, -500), (500, 500), (-500, 500)]]
+    aq_cells = [[[[round(corners[c][1][i], 5), round(corners[c][0][i], 5)] for c in range(4)], round(float(v), 1)]
+                for i, v in enumerate(air.no2.to_numpy())]
+    print(f"Air quality: NO2 at {(aq_no2 >= 0).mean():.0%} of sales")
+else:
+    aq_cells = []
+# broadband (Ofcom, by postcode): % of premises with gigabit-capable broadband
+bb_g = np.full(n_s, -1, dtype=int)
+if (EXT / "environment" / "broadband_postcode.parquet").exists():
+    bb = pd.read_parquet(EXT / "environment" / "broadband_postcode.parquet").set_index("pcds")
+    bb_g = sales.postcode.map(bb.gigabit).fillna(-1).round().astype(int).to_numpy()
+    lk = lookup[lookup.lsoa21cd.isin(idx)].merge(bb, left_on="pcds", right_index=True)
+    for code_, g in lk.groupby("lsoa21cd"):
+        areas[idx[code_]]["bb"] = [round(float(g.gigabit.mean())), round(float(g.no_decent.mean()), 1)]
+    print(f"Broadband: gigabit for {(bb_g >= 50).sum() / max((bb_g >= 0).sum(), 1):.0%} of sales' postcodes")
+# road safety (DfT, last 5 years): injury collisions per area: total, killed or seriously injured, pedestrian, cyclist
+road_meta, coll_pts = None, []
+if (EXT / "environment" / "collisions.parquet").exists():
+    co = pd.read_parquet(EXT / "environment" / "collisions.parquet")
+    yrs = (int(co.collision_year.min()), int(co.collision_year.max()))
+    for code_, g in co.groupby("lsoa21cd"):
+        if code_ in idx:
+            areas[idx[code_]]["rd"] = [len(g), int((g.sev <= 2).sum()), int(g.get("ped", pd.Series(0)).sum()), int(g.get("cyc", pd.Series(0)).sum())]
+    pop_all = pd.read_parquet(EXT / "population.parquet").population.sum() if (EXT / "population.parquet").exists() else None
+    road_meta = {"from": yrs[0], "to": yrs[1], "per1000": round(len(co) / pop_all * 1000, 2) if pop_all else None,
+                 "ksi1000": round(int((co.sev <= 2).sum()) / pop_all * 1000, 2) if pop_all else None}
+    coll_pts = [[round(r.latitude, 5), round(r.longitude, 5), int(r.sev), int(getattr(r, "ped", 0)), int(getattr(r, "cyc", 0)), int(r.collision_year) % 100]
+                for r in co.itertuples() if r.latitude == r.latitude]
+    print(f"Road safety: {len(co):,} injury collisions {yrs[0]}-{yrs[1]}")
+# conservation areas (home inside one) and listed buildings (a listed building within 12 m of the home)
+in_ca = np.full(n_s, -1, dtype=int)
+listed = np.full(n_s, -1, dtype=int)
+ca_geo, lb_pts, ca_names = [], [], []
+if (EXT / "heritage" / "conservation_areas.parquet").exists():
+    ca = pd.read_parquet(EXT / "heritage" / "conservation_areas.parquet")
+    cg = shapely.from_wkb(ca.wkb.to_numpy())
+    tree = shapely.STRtree(cg)
+    pts = shapely.points(sx_[placed_i], sy_[placed_i])
+    pi, gi = tree.query(pts, predicate="within")
+    in_ca[placed_i] = 0
+    in_ca[placed_i[pi]] = gi
+    ca_names = ca.name.tolist()
+    for i, a in enumerate(areas):
+        m = (sales_idx_area == i) & (in_ca >= -0)
+        pl = (sales_idx_area == i) & (np.array(sale_lat) != 0)
+        if pl.any():
+            share = float((in_ca[pl] > 0).mean()) if False else float(np.isin(np.where(pl)[0], placed_i[pi]).mean())
+            if share > 0:
+                a["ca"] = round(share * 100)
+    for g in cg:
+        polys = []
+        for poly in getattr(g.simplify(4), "geoms", [g.simplify(4)]):
+            if poly.geom_type != "Polygon":
+                continue
+            lon, lat = to_wgs.transform(*np.array(poly.exterior.coords).T)
+            polys.append([[[round(b, 5), round(a_, 5)] for a_, b in zip(lon, lat)]])
+        ca_geo.append(polys)
+    # in_ca: -1 not placed, else index+1 of the conservation area (0 = none)
+    in_ca[placed_i] = 0
+    in_ca[placed_i[pi]] = gi + 1
+    print(f"Conservation areas: {len(ca)} areas; {(in_ca > 0).sum() / max(len(placed_i), 1):.1%} of placed sales inside one")
+LB_GRADES = ["I", "II*", "II"]
+if (EXT / "heritage" / "listed_buildings.parquet").exists():
+    lbd = pd.read_parquet(EXT / "heritage" / "listed_buildings.parquet").reset_index(drop=True)
+    lx, ly = to_bng.transform(lbd.lon.to_numpy(), lbd.lat.to_numpy())
+    ltree = shapely.STRtree(shapely.points(lx, ly))
+    pi, li = ltree.query(shapely.points(sx_[placed_i], sy_[placed_i]), predicate="dwithin", distance=12)
+    listed[placed_i] = -1
+    for p_, l_ in zip(pi, li):
+        listed[placed_i[p_]] = l_
+    lb_pts = [[round(r.lat, 5), round(r.lon, 5), LB_GRADES.index(r.grade) if r.grade in LB_GRADES else 2, r.name or "", r.reference]
+              for r in lbd.itertuples()]
+    print(f"Listed buildings: {len(lbd):,}; {(listed >= 0).sum():,} sales within 12 m of one")
+(OUT / "layers.js").write_text("window.GM_LAYERS=" + json.dumps({"ca": ca_geo, "caNames": ca_names, "lb": lb_pts,
+                                                                 "coll": coll_pts, "aq": aq_cells}, separators=(",", ":")) + ";")
+# council tax: band mix per area (VOA, 31 March 2026) and each council's charge per band (2026/27)
+tax_meta = None
+if (EXT / "counciltax" / "bands_lsoa.parquet").exists():
+    bl = pd.read_parquet(EXT / "counciltax" / "bands_lsoa.parquet").set_index("lsoa21cd")
+    for a in areas:
+        if a["code"] in bl.index:
+            a["ct"] = [int(v) for v in bl.loc[a["code"]].values]
+    tax_meta = json.loads((EXT / "counciltax" / "band_charges.json").read_text())
+
 POSTCODES = sorted(sales.postcode.unique())      # sale postcodes, for postcode search and filtering
 # Every other postcode in the covered areas (no sale since SALES_FROM: new builds, flats not yet resold,
 # businesses), so the search can still find it and show its neighbourhood. site/allpc.js, loaded on
@@ -744,6 +938,12 @@ data = {
     "floodBands": FLOOD_BANDS,
     "floodColors": FLOOD_COLORS,
     "crimeCouncil": crime_council,
+    "censusKeys": CENSUS_KEYS,
+    "roadMeta": road_meta,
+    "tax": tax_meta,
+    "censusAvg": census_avg,
+    "heatTypes": ["Mains gas", "Electric storage heaters", "Electric heating", "Heat pump", "Oil boiler", "LPG",
+                  "Communal or district heating", "Other"],
     "crimeMeta": crime_meta,
     "sales": {
         "a": [idx[c] for c in sales.lsoa21cd],
@@ -756,11 +956,20 @@ data = {
         "f": sales.f.astype(int).tolist(),   # floor area m2 (0 = no EPC match)
         "r": sales.r.astype(int).tolist(),   # habitable rooms
         "e": sales.e.astype(int).tolist(),   # EPC rating index into RATINGS (-1 = none)
+        "ec": sales.ec.astype(int).tolist(),  # EPC running costs, £ a year (heating + hot water + lighting) at the prices in year "ey"
+        "ey": (sales.ey % 100).astype(int).tolist(),  # year the EPC was assessed (2 digits)
+        "ep": sales.ep.astype(int).tolist(),  # potential EPC rating (index into RATINGS)
+        "eh": sales.eh.astype(int).tolist(),  # main heating type (index into heatTypes)
+        "pv": sales.pv.astype(int).tolist(),  # solar panels on the certificate
         "g": sales.g.astype(int).tolist(),
         "fr": flood_r.tolist(),              # flood risk from rivers and sea, index into FLOOD_BANDS (-1 = none)
         "fs": flood_s.tolist(),              # flood risk from surface water (-1 = none)
         "cl": clay.tolist(),                 # clay shrink-swell (5 km hexagon): 0 not rated, 1 low, 2 moderate, 3 significant, +10 localised significant spots
-        "cm": coal.tolist(),                 # coal mining: 2 high risk area, 1 reporting area (low risk), 0 outside, -1 unknown
+        "cm": coal.tolist(),
+        "aq": aq_no2.tolist(),               # NO2 at the home's 1 km square, x10 µg/m³ (-1 unknown)
+        "bb": bb_g.tolist(),                 # % of premises at the postcode with gigabit broadband (-1 unknown)
+        "ca": in_ca.tolist(),                # conservation area: index+1 into layers.js caNames (0 none, -1 not placed)
+        "lb": listed.tolist(),               # listed building within 12 m: index into layers.js lb (-1 none)                 # coal mining: 2 high risk area, 1 reporting area (low risk), 0 outside, -1 unknown
         "zr": noise_src["zr"].tolist(),      # rail noise band (-1 = unknown)
         "za": noise_src["za"].tolist(),      # aircraft noise band (-1 = outside the airports' contours)
         "z": noise.tolist(),                 # road noise band index into NOISE_BANDS (-1 = unknown)   # construction age band index into AGE_BANDS
@@ -804,6 +1013,31 @@ for k in sale_keys:
 with_hist = sum(1 for h in hist_of_sale if h >= 0)
 print(f"Sale history: {with_hist:,} sales ({with_hist / len(sales):.0%}) have earlier or later sales of the same home"
       f" (records back to {min(old_years) if old_years else SALES_FROM})")
+# Price growth per area from repeat sales: each sale since SALES_FROM of a home with an earlier
+# standard sale at least 4 years before gives an annual growth rate (CAGR); the area's median and
+# count are kept. Mix-free (same home both times), but improvements between sales are included.
+growth = {}
+for i, k in enumerate(sale_keys):
+    h = hist_lists.get(k)
+    if h is None or len(h) < 2:
+        continue
+    d1, p1 = int(sales.date.iat[i].strftime("%Y%m%d")), int(sales.price.iat[i])
+    prev = [r for r in h if int(r[0]) <= d1 - 40000 and r[5] != "B"]  # >= 4 years earlier, category A
+    if not prev:
+        continue
+    d0, p0 = int(prev[-1][0]), int(prev[-1][1])
+    yrs = (d1 - d0) / 10000
+    if p0 > 0 and 4 <= yrs <= 30:
+        growth.setdefault(idx[sales.lsoa21cd.iat[i]], []).append((p1 / p0) ** (1 / yrs) - 1)
+all_g = [g for v in growth.values() for g in v]
+for j, v in growth.items():
+    if len(v) >= 5:
+        areas[j]["gr"] = [round(float(np.median(v)) * 100, 1), len(v)]
+growth_meta = {"median": round(float(np.median(all_g)) * 100, 1), "n": len(all_g)} if all_g else None
+print(f"Price growth: {len(all_g):,} repeat sales; median {growth_meta['median'] if growth_meta else '-'}% a year; "
+      f"{sum('gr' in a for a in areas):,} areas with 5+")
+data["growthMeta"] = growth_meta  # data.js is written above; write it again now that areas carry growth
+(OUT / "data.js").write_text("window.GM_DATA=" + json.dumps(data, separators=(",", ":")) + ";")
 (OUT / "history.js").write_text("window.GM_HIST=" + json.dumps({"homes": keys, "sale": hist_of_sale}, separators=(",", ":")) + ";")
 
 # ---------------------------------------------------------------- price per m2 over time

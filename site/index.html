@@ -263,6 +263,37 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
 .stat-key { font-size: 11px; }
 .results { padding-bottom: 6px; border-bottom: 1px solid var(--grid); }
 .res-h { font-size: 12px; font-weight: 600; }
+/* find areas for me */
+.find { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(170px, 45%), 1fr)); align-items: end; gap: 10px 14px; margin: 6px 0 10px; font-size: 12px; }
+.find label { display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; color: var(--ink-2); }
+.find label > select { width: 100%; box-sizing: border-box; }
+.find select { font: inherit; padding: 5px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--ink); }
+.find .wide { grid-column: 1 / -1; }
+.find-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px 0; margin-top: 4px; }
+.find-cols > .find-top { padding: 0 16px; }
+.find-cols > .find-top:first-child { padding-left: 0; }
+.find-cols > .find-top + .find-top { border-left: 1px solid var(--border); }
+.find-top .h { font-size: 11px; font-weight: 600; color: var(--muted); padding-bottom: 3px; border-bottom: 1px solid var(--grid); }
+.find-top .r { text-align: right; }
+.find-top .sc b { font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) { .find-cols > .find-top { padding: 0; } .find-cols > .find-top + .find-top { border-left: 0; border-top: 1px solid var(--border); padding-top: 8px; } }
+.find-top { display: grid; align-content: start; grid-template-columns: auto 1fr auto auto; gap: 4px 10px; font-size: 12px; align-items: baseline; }
+.find-top .n { color: var(--muted); font-variant-numeric: tabular-nums; }
+.find-top b.sc { font-variant-numeric: tabular-nums; }
+.sharebar { display: flex; gap: 10px; align-items: baseline; margin: -4px 0 12px; font-size: 12px; }
+/* compare */
+.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
+.cmp th, .cmp td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+.cmp th { font-weight: 600; }
+.cmp td:first-child { color: var(--ink-2); white-space: nowrap; }
+.cmp-wrap { overflow-x: auto; }
+.cmp tr.grp td { font-weight: 600; color: var(--ink); background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.stack { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin-top: 4px; background: var(--grid); }
+.stack i { display: block; height: 100%; border-right: 1px solid var(--surface); }
+.stack i:last-child { border-right: 0; }
+.stack-key { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11px; color: var(--ink-2); margin: 4px 0 2px; }
+.stack-key span { display: inline-flex; align-items: center; gap: 4px; }
+.stack-key i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
 .stats .sexbar { height: 8px; }
 .sexbar-row { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; font-size: 12px; margin-top: 6px; }
 .sexbar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--grid); min-width: 60px; }
@@ -385,6 +416,7 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
       <div class="filters">
     <label class="wide"><span id="l-metric">Colour map by</span>
       <select id="f-metric">
+        <optgroup label="Find areas for me" id="og-match" hidden><option value="match">Match score for your priorities</option></optgroup>
         <optgroup label="House prices">
           <option value="price">Median sold price</option>
           <option value="ppm">Median price per m²</option>
@@ -409,6 +441,16 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
           <option value="coalHigh">Coal mining: homes in a high risk area</option>
           <option value="commute">Bus/tram time to Manchester city centre</option>
           <option value="crimeRate">Crime per 1,000 residents (Cheshire only)</option>
+          <option value="no2">Air pollution: NO₂ (µg/m³)</option>
+          <option value="roads">Road injury collisions (5 years)</option>
+        </optgroup>
+        <optgroup label="People &amp; homes (Census 2021)">
+          <option value="growth">Price growth: % a year (repeat sales)</option>
+          <option value="families">Families with children: % of households</option>
+          <option value="medianAge">Median age</option>
+          <option value="privRent">Private renting: % of households</option>
+          <option value="degree">Degree or higher: % of adults</option>
+          <option value="epcC">Homes sold rated EPC C or better: %</option>
         </optgroup>
       </select></label>
     <div class="lbl"><span id="l-schools">Schools on map</span><div class="ms" id="f-schools"></div></div>
@@ -417,10 +459,16 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
     <div class="lbl"><span id="l-noise">Noise map</span><div class="ms" id="f-noise"></div></div>
     <div class="lbl"><span id="l-flood">Flood risk map</span><div class="ms" id="f-flood"></div></div>
     <div class="lbl"><span id="l-coal">Ground stability map</span><div class="ms" id="f-coal"></div></div>
+    <div class="lbl"><span id="l-more">More on map</span><div class="ms" id="f-more"></div></div>
     <div class="lbl"><span id="l-amen">Amenities on map</span><div class="ms" id="f-amen"></div></div>
       </div>
     </details>
+    <details class="fsec" id="sec-find">
+      <summary><span class="fsec-t">Find areas for me</span><span class="fsec-s" id="sum-find"></span></summary>
+      <div class="find" id="find"></div>
+    </details>
   </div>
+  <div class="sharebar"><button type="button" class="link" id="copy-link">🔗 Copy a link to this view</button><span class="note" id="copy-note" aria-live="polite"></span></div>
 
   <div class="tiles" id="tiles"></div>
 
@@ -435,11 +483,14 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
       <div class="slegend" id="nlegend" hidden></div>
       <div class="slegend" id="flegend" hidden></div>
       <div class="slegend" id="clegend" hidden></div>
+      <div class="slegend" id="mlegend" hidden></div>
       <div class="slegend" id="alegend" hidden></div>
       <div class="slegend" id="zlegend" hidden></div>
     </div>
     <div class="card" id="area"><h2>Neighbourhood</h2><p class="empty">Select an area on the map.</p></div>
   </div>
+
+  <div class="card" id="compare" hidden style="margin-top:14px"></div>
 
   <div class="below">
     <div class="card">
@@ -468,7 +519,7 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
     MHCLG English Indices of Deprivation 2025 · MHCLG Energy Performance of Buildings data (floor area, rooms, rating, build period; no EPC addresses are used on this page) ·
     ONS Postcode to OA (2021) to LSOA lookup and LSOA 2021 boundaries · House of Commons Library MSOA Names · OS Open UPRN ·
     DfE Get Information about Schools · DfE Schools, pupils and their characteristics (January 2026) · Ofsted inspection outcomes (31 August 2026) ·
-    DfT NaPTAN · DfT Bus Open Data Service timetables · Metrolink lines: © Transport for Greater Manchester, <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database Licence</a> · Defra strategic noise mapping, Round 4 (2021) · Environment Agency National Flood Risk Assessment (2025) · Coal mining risk areas © Mining Remediation Authority (Coal Authority) · Clay shrink–swell: BGS GeoSure 5 km hex grid, contains British Geological Survey materials © UKRI · DfE school results (Explore Education Statistics) · Crime: police.uk (Cheshire Constabulary) and ONS Crime in England and Wales · Census 2021 population (ONS, Nomis) · Amenities: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL), via Geofabrik.<br>
+    DfT NaPTAN · DfT Bus Open Data Service timetables · Metrolink lines: © Transport for Greater Manchester, <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database Licence</a> · Defra strategic noise mapping, Round 4 (2021) · Environment Agency National Flood Risk Assessment (2025) · Coal mining risk areas © Mining Remediation Authority (Coal Authority) · Clay shrink–swell: BGS GeoSure 5 km hex grid, contains British Geological Survey materials © UKRI · DfE school results (Explore Education Statistics) · Crime: police.uk (Cheshire Constabulary) and ONS Crime in England and Wales · Census 2021 (ONS, Nomis) · Air quality: Defra background maps (2026) · Broadband: Ofcom Connected Nations (January 2026) · Road safety: DfT STATS19 (2021–2025) · GP ratings: Care Quality Commission (CQC) · Conservation areas and listed buildings: planning.data.gov.uk, Historic England · Council tax: Valuation Office Agency and MHCLG (2026/27) · Amenities: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL), via Geofabrik.<br>
     Contains HM Land Registry data © Crown copyright and database right 2026. This data is licensed under the Open Government Licence v3.0.
     Contains OS data © Crown copyright and database right 2026. Contains Royal Mail data © Royal Mail copyright and database right 2026.
     Source: Office for National Statistics licensed under the Open Government Licence v.3.0.
@@ -563,14 +614,35 @@ const ERAS = [["Pre-war", [0, 1, 2]], ["Post-war", [3, 4, 5, 6]], ["1990s–2000
 // Schools filter values: "P"/"S" (level), "State"/"Private" (funding), "g0"-"g5" (Ofsted colour category)
 const schoolFilterParts = v => ({ lv: v.filter(x => x === "P" || x === "S"), fu: v.filter(x => x === "State" || x === "Private"),
   gr: v.filter(x => /^g\d$/.test(x)).map(x => +x[1]) });
-const DEFAULTS = { hoods: [], pcs: [], lad: [], type: [], tenure: [], built: [], period: ["0"], metric: "price", schools: [], transport: [], bar: "price", priceMin: 0, priceMax: 0, noise: [], flood: [], amen: [], zones: [], coal: [] };
+const DEFAULTS = { hoods: [], pcs: [], lad: [], type: [], tenure: [], built: [], period: ["0"], metric: "price", schools: [], compare: [], find: {}, transport: [], bar: "price", priceMin: 0, priceMax: 0, noise: [], flood: [], amen: [], zones: [], coal: [], more: [] };
 const state = { ...DEFAULTS, selected: null };
 try {
   const saved = JSON.parse(localStorage.getItem("gm-filters-v2") || "{}");
   if (saved.noise === true) saved.noise = ["road"]; // was a single road-noise switch
-  for (const k of Object.keys(DEFAULTS)) if (saved[k] !== undefined && Array.isArray(saved[k]) === Array.isArray(DEFAULTS[k])) state[k] = saved[k];
+  for (const k of Object.keys(DEFAULTS)) if (saved[k] !== undefined && Array.isArray(saved[k]) === Array.isArray(DEFAULTS[k]))
+    state[k] = Array.isArray(saved[k]) ? saved[k].filter(x => x != null && x !== "") : saved[k]; // drop empty entries
 } catch (e) {}
-const save = () => { try { localStorage.setItem("gm-filters-v2", JSON.stringify({ ...state, selected: null })); } catch (e) {} };
+// Shareable links: the view is also kept in the address (#v=...), so a copied link opens the same filters,
+// layers, priorities, compared areas and selected neighbourhood. A link wins over the saved settings.
+try {
+  const h = new URLSearchParams(location.hash.slice(1)).get("v");
+  if (h) {
+    const v = JSON.parse(decodeURIComponent(escape(atob(h.replace(/-/g, "+").replace(/_/g, "/")))));
+    for (const k of Object.keys(DEFAULTS)) state[k] = v[k] !== undefined ? v[k] : Array.isArray(DEFAULTS[k]) ? [] : DEFAULTS[k];
+    if (v.sel) state._selCode = v.sel;
+  }
+} catch (e) {}
+if (!state.find || typeof state.find !== "object" || Array.isArray(state.find)) state.find = {};
+function viewHash() {
+  const v = {};
+  for (const k of Object.keys(DEFAULTS)) if (JSON.stringify(state[k]) !== JSON.stringify(DEFAULTS[k])) v[k] = state[k];
+  if (state.selected != null && A[state.selected]) v.sel = A[state.selected].code;
+  return "#v=" + btoa(unescape(encodeURIComponent(JSON.stringify(v)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+const save = () => {
+  try { localStorage.setItem("gm-filters-v2", JSON.stringify({ ...state, selected: null })); } catch (e) {}
+  try { history.replaceState(null, "", viewHash()); } catch (e) {}
+};
 const changed = key => v => { state[key] = v; save(); render(); };
 
 // Area scope = councils ticked in "Area" AND neighbourhoods picked in the search box (each either empty = all)
@@ -681,6 +753,13 @@ F.coal = MultiSelect($("f-coal"), {
   summary: v => !v.length ? "Hidden" : v.map(x => ({ high: "Coal high risk", low: "Coal reporting area", clay: "Clay" })[x]).join(", "),
 });
 F.coal.set(state.coal, false);
+F.more = MultiSelect($("f-more"), {
+  labelledBy: "l-more", empty: "Hidden", onChange: v => { state.more = v; save(); renderMore(); updateSummaries(); },
+  groups: [{ label: "Heritage", options: [{ value: "ca", label: "Conservation areas" }, { value: "lb", label: "Listed buildings" }] },
+           { label: "Safety & environment", options: [{ value: "coll", label: "Road injury collisions (5 years)" }, { value: "aq", label: "Air pollution (NO₂)" }] }],
+  summary: v => !v.length ? "Hidden" : v.map(x => ({ ca: "Conservation areas", lb: "Listed buildings", coll: "Road collisions", aq: "Air pollution" })[x]).join(", "),
+});
+F.more.set(state.more, false);
 F.amen = MultiSelect($("f-amen"), {
   labelledBy: "l-amen", empty: "Hidden", onChange: v => { state.amen = v; save(); renderAmenities(); updateSummaries(); },
   groups: [{ options: [["attractions", "Attractions"], ["services", "Amenities (post office, bank, nursery…)"], ["food", "Food & drink"],
@@ -725,6 +804,8 @@ const INFO = {
   "l-coal": ["Ground stability map", `<p><b>Coal mining:</b> where old coal mines may affect the ground, from the Coal Authority (now the Mining Remediation Authority). <b>High risk areas</b> have recorded mine entries (shafts and adits), shallow workings or other features that could cause the surface to subside. The rest of the <b>coal mining reporting area</b> has only deep or no recorded workings: low risk.</p>
     <p class="note">Anywhere in the reporting area, conveyancers advise a coal mining search (CON29M) before buying; in a high risk area, mortgage lenders and surveyors look closer. It's not a survey of the home itself.</p>
     <p><b>Clay:</b> the British Geological Survey's rating of how likely the ground is to shrink in dry weather and swell when wet, the most common cause of subsidence in England: low, moderate or significant. It's averaged over 5 km hexagons for a national overview, so it describes the wider area, <b>not the ground under a particular home</b>. A survey or the conveyancer's ground stability search looks at the site.</p>`],
+  "l-more": ["More on map", `<p><b>Conservation areas</b>: areas of special character where demolition, some extensions, cladding, windows and tree work need permission (councils' boundaries via planning.data.gov.uk; a few councils haven't published theirs yet). <b>Listed buildings</b>: Historic England's list, by grade.</p>
+    <p><b>Road injury collisions</b>: police-reported collisions where someone was hurt, last 5 years (DfT), by severity. <b>Air pollution</b>: modelled yearly background nitrogen dioxide per 1 km square for 2026 (Defra); roadside levels are higher.</p>`],
   "l-amen": ["Amenities on map", `<p>Places from OpenStreetMap: attractions, everyday services, food and drink, leisure, shopping and healthcare. Click one for opening hours and contact details.</p>
     <p class="note">They appear when you zoom in to street level. OpenStreetMap is edited by volunteers, so coverage and opening hours vary.</p>`],
 };
@@ -942,6 +1023,16 @@ const VALUE = {
   price: { label: "Median sold price", get: g => g.median, short: gbpK, long: gbp, round: 5000 },
   ppm: { label: "Median price per m²", get: g => g.ppmMed, short: gbpN, long: v => v == null ? "–" : gbpN(v) + "/m²", round: 50 },
   flood: { label: "Homes sold at medium or high flood risk", get: (g, a) => a.flood, short: v => Math.round(v) + "%", long: v => v == null ? "–" : v + "%", round: 5 },
+  match: { label: "Match score", get: (g, a) => matchScore ? matchScore[a._i] : null, short: v => Math.round(v), long: v => v == null ? "–" : Math.round(v) + " / 100", round: 1 },
+  no2: { label: "NO₂ (µg/m³)", get: (g, a) => a.aq ? a.aq[0] : null, short: v => v.toFixed(0), long: v => v == null ? "–" : v + " µg/m³", round: 1 },
+  gigabit: { label: "Premises with gigabit broadband", get: (g, a) => a.bb ? a.bb[0] : null, short: v => Math.round(v) + "%", long: v => v == null ? "–" : v + "%", round: 5 },
+  roads: { label: "Road injury collisions, 5 years", get: (g, a) => a.rd ? a.rd[0] : 0, short: v => Math.round(v), long: v => v == null ? "–" : v, round: 1 },
+  growth: { label: "Price growth, % a year", get: (g, a) => a.gr ? a.gr[0] : null, short: v => v.toFixed(1) + "%", long: v => v == null ? "–" : v + "% a year", round: 0.5 },
+  families: { label: "Households with dependent children", get: (g, a) => cv(a, "hh_children"), short: v => Math.round(v) + "%", long: v => v == null ? "–" : Math.round(v) + "%", round: 2 },
+  medianAge: { label: "Median age", get: (g, a) => cv(a, "median_age"), short: v => Math.round(v), long: v => v == null ? "–" : v, round: 1 },
+  privRent: { label: "Households renting privately", get: (g, a) => cv(a, "rent_private"), short: v => Math.round(v) + "%", long: v => v == null ? "–" : Math.round(v) + "%", round: 2 },
+  degree: { label: "Adults with a degree or higher", get: (g, a) => cv(a, "degree"), short: v => Math.round(v) + "%", long: v => v == null ? "–" : Math.round(v) + "%", round: 2 },
+  epcC: { label: "Homes sold rated EPC C or better", get: (g, a) => a.en ? a.en.c_plus : null, short: v => Math.round(v) + "%", long: v => v == null ? "–" : v + "%", round: 5 },
   commute: { label: "Bus/tram time to Manchester city centre", get: (g, a) => a.cc, short: v => Math.round(v) + " min", long: v => v == null ? "–" : v + " min", round: 5 },
   crimeRate: { label: "Crimes per 1,000 residents", get: (g, a) => a.cr ? a.cr.rate : null, short: v => Math.round(v), long: v => v == null ? "–" : v + " per 1,000", round: 5 },
   coalHigh: { label: "Homes sold in a coal mining high risk area", get: (g, a) => a.coalHigh, short: v => Math.round(v) + "%", long: v => v == null ? "–" : v + "%", round: 1 },
@@ -969,7 +1060,7 @@ function styleLayer(layer) {
     weight: sel ? 2.5 : 0.4, color: sel ? css("--ink") : css("--surface") });
   if (sel) layer.bringToFront();
 }
-const METRIC_LABEL = { commute: "Minutes to Manchester city centre by bus or tram, arriving by 9am (trains not included)", crimeRate: "Crimes per 1,000 residents, last 12 months (police.uk; Cheshire only, Greater Manchester Police doesn't publish)", coalHigh: "Share of homes sold in a Coal Authority Development High Risk Area (old mine entries or shallow workings)", flood: "Share of homes sold at medium or high flood risk (rivers, sea or surface water)", noisy: "Share of homes sold with road noise of 55 dB or more", railNoisy: "Share of homes sold with rail noise (trains and trams) of 55 dB or more", airNoisy: "Share of homes sold with aircraft noise of 55 dB or more (airport contours, 2021)", transit: "Distance to nearest train or tram stop", price: "Median sold price", ppm: "Median price per m²", size: "Median floor area", imd: "Overall deprivation decile (IMD)", income: "Income deprivation decile",
+const METRIC_LABEL = { match: "Match score for your priorities (Find areas for me), 0–100", no2: "Air pollution: background NO₂, µg/m³ (Defra, 2026)", gigabit: "Premises with gigabit-capable broadband (Ofcom, January 2026)", roads: "Road injury collisions in the last 5 years (DfT)", growth: "Price growth of homes resold, median % a year", families: "Households with dependent children (Census 2021)", medianAge: "Median age of residents (Census 2021)", privRent: "Households renting privately (Census 2021)", degree: "Adults with a degree or higher qualification (Census 2021)", epcC: "Homes sold with an EPC rating of C or better", commute: "Minutes to Manchester city centre by bus or tram, arriving by 9am (trains not included)", crimeRate: "Crimes per 1,000 residents, last 12 months (police.uk; Cheshire only, Greater Manchester Police doesn't publish)", coalHigh: "Share of homes sold in a Coal Authority Development High Risk Area (old mine entries or shallow workings)", flood: "Share of homes sold at medium or high flood risk (rivers, sea or surface water)", noisy: "Share of homes sold with road noise of 55 dB or more", railNoisy: "Share of homes sold with rail noise (trains and trams) of 55 dB or more", airNoisy: "Share of homes sold with aircraft noise of 55 dB or more (airport contours, 2021)", transit: "Distance to nearest train or tram stop", price: "Median sold price", ppm: "Median price per m²", size: "Median floor area", imd: "Overall deprivation decile (IMD)", income: "Income deprivation decile",
   employment: "Employment deprivation decile", education: "Education & skills deprivation decile", health: "Health & disability deprivation decile",
   crime: "Crime deprivation decile", housing: "Barriers to housing decile", environment: "Living environment decile" };
 function hoverHtml(i) { return tipArea(i); }
@@ -989,7 +1080,7 @@ function renderLegend() {
     const lab = [`<${f(breaks[0])}`, ...breaks.slice(0, -1).map(b => f(b)), `${f(breaks[breaks.length - 1])}+`];
     L.innerHTML = BLUE.map((c, k) => `<div class="sw"><i style="background:${c}"></i><span>${lab[k]}</span></div>`).join("")
       + (state.metric === "transit" ? "" : `<div class="sw" style="flex:0 0 auto;margin-left:8px"><span>${
-        { commute: "No bus/tram by 9am: blank", crimeRate: "Greater Manchester: no data" }[state.metric] || "No sales: blank"}</span></div>`);
+        { commute: "No bus/tram by 9am: blank", crimeRate: "Greater Manchester: no data", match: "Outside your limits: blank" }[state.metric] || "No sales: blank"}</span></div>`);
   } else {
     L.innerHTML = DECILE.map((c, k) => `<div class="sw"><i style="background:${c}"></i><span>${k === 0 ? "1 most" : k === 9 ? "10 least" : k + 1}</span></div>`).join("");
   }
@@ -1149,14 +1240,15 @@ let addrLoading = null;
 const loadScript = src => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
 function loadAddresses() {
   if (window.GM_ADDR) return Promise.resolve();
-  return addrLoading ||= Promise.all([loadScript("addresses.js"), loadScript("history.js").catch(() => {})]); // history is optional
+  return addrLoading ||= Promise.all([loadScript("addresses.js"), loadScript("history.js").catch(() => {}),
+    loadLayers().catch(() => {})]); // history is optional; layers.js names conservation areas and listed buildings in house popups
 }
 const DOM_ROWS = [["imd", "Overall (IMD)"], ["income", "Income"], ["employment", "Employment"], ["education", "Education & skills"],
   ["health", "Health & disability"], ["crime", "Crime"], ["housing", "Barriers to housing"], ["environment", "Living environment"]];
 function selectArea(i, pan) {
   if (compact()) { map.closePopup(); showSheet(`${tipArea(i)}<button type="button" class="go" data-goto="area">Full details, schools &amp; sales ↓</button>`); }
   state.selected = i; geoLayer.eachLayer(l => { styleLayer(l); if (pan && l._i === i) map.fitBounds(l.getBounds(), { maxZoom: 16, padding: [20, 20] }); });
-  renderArea(); renderScatter(); renderTrend();
+  renderArea(); renderScatter(); renderTrend(); save();
 }
 // Official EPC band colours (A dark green → G red), always with the letter.
 const EPC_COLORS = ["#008054", "#19b459", "#8dce46", "#ffd500", "#fcaa65", "#ef8023", "#e9153b"];
@@ -1199,6 +1291,9 @@ const SEC_ICON = {
   transport: () => legendIcon("train", "#6250d6"),
   schools: () => legendIcon("school", "#2fa83a"),
   amenities: () => legendIcon("basket", "#0e7490", false),
+  people: () => `<span class="lg-ic" style="background:#0e7490"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="#fff"/><circle cx="16.5" cy="9" r="2.6" fill="#fff"/><path d="M2.5 20c.4-4 2.7-6.4 5.5-6.4s5.1 2.4 5.5 6.4zM13.6 20c.2-2.4 1-4.3 2.9-4.9 2.6-.6 4.6 1.6 5 4.9z" fill="#fff"/></svg></span>`,
+  homes: () => `<span class="lg-ic" style="background:#b45309"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 10.5V21h18V10.5z" fill="#fff"/><path d="M12 9.5v8M14.2 11.3c-.4-.9-1.2-1.3-2.2-1.3-1.3 0-2.2.7-2.2 1.7 0 2.4 4.5 1.3 4.5 3.7 0 1-1 1.8-2.3 1.8-1.1 0-2-.5-2.4-1.4" stroke="#b45309" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg></span>`,
+  env: () => `<span class="lg-ic" style="background:#15803d"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19c0-8 5-13 15-14-1 10-6 15-14 15" fill="#fff"/><path d="M5 19 13 11" stroke="#15803d" stroke-width="1.6" stroke-linecap="round"/></svg></span>`,
   crime: () => `<span class="lg-ic" style="background:#334155"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.5v6c0 5 3.4 8.8 8 10 4.6-1.2 8-5 8-10v-6z" fill="#fff"/><path d="M12 7v6M12 15.6v.4" stroke="#334155" stroke-width="2.2" stroke-linecap="round"/></svg></span>`,
   sales: () => `<span class="lg-ic" style="background:#2a78d6"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v3H4zM4 10.5h16v3H4zM4 16h16v3H4z" fill="#fff"/></svg></span>`,
 };
@@ -1215,7 +1310,8 @@ function renderArea() {
   if (i == null) { updateHouses(); box.innerHTML = `<h2>Neighbourhood</h2><p class="empty">Select an area on the map or a dot in the chart.</p>`; return; }
   const a = A[i], g = agg[i];
   const typeCount = [0, 0, 0, 0, 0]; g.idx.forEach(k => typeCount[S.t[k]]++);
-  box.innerHTML = `<div class="row"><h2>${a.hood || a.name}</h2><button class="link" id="clear-area">Clear</button></div>
+  const inCmp = state.compare.includes(a.code);
+  box.innerHTML = `<div class="row"><h2>${a.hood || a.name}</h2><span><button class="link" id="cmp-area" aria-pressed="${inCmp}">${inCmp ? "✓ Comparing" : "＋ Compare"}</button> · <button class="link" id="clear-area">Clear</button></span></div>
     <div class="note">${a.name} · ${a.lad} · ${a.code} · IMD rank ${a.rank.toLocaleString("en-GB")} of 33,755</div>
     ${section("overview", "Overview", `${gbp(g.median)} median · ${g.prices.length} sales`, `
     <div class="row" style="margin-top:2px"><div><div class="note">Median price</div><div style="font-size:20px;font-weight:600">${gbp(g.median)}</div></div>
@@ -1236,6 +1332,9 @@ function renderArea() {
     <div class="note">Deciles: 1 = most deprived 10% in England</div>`)}
     ${section("transport", "Public transport", transportSummary(a), transportHtml(a))}
     ${section("crime", "Crime", crimeSummary(a), crimeHtml(a))}
+    ${section("people", "Who lives here", peopleSummary(a), peopleHtml(a))}
+    ${section("homes", "Homes &amp; costs", homesSummary(a), homesHtml(a))}
+    ${section("env", "Environment &amp; safety", envSummary(a), envHtml(a))}
     ${section("schools", "Nearest schools", schoolsSummary(a), schoolsHtml(a))}
     ${section("amenities", "Amenities nearby", amenSummary(a), amenHtml(a))}
     ${section("sales", "Sales", `${g.idx.length.toLocaleString("en-GB")} in the selected period`, `<div class="salelist" id="salelist"><p class="note">Loading sales…</p></div><div id="salenote"></div>`)}`;
@@ -1243,7 +1342,8 @@ function renderArea() {
   box.querySelectorAll("details.asec").forEach(d => d.addEventListener("toggle", () => {
     secOpen[d.dataset.sec] = d.open; try { localStorage.setItem("gm-area-sections", JSON.stringify(secOpen)); } catch (e) {}
   }));
-  $("clear-area").onclick = () => { state.selected = null; geoLayer.eachLayer(styleLayer); renderArea(); renderScatter(); renderTrend(); };
+  $("clear-area").onclick = () => { state.selected = null; geoLayer.eachLayer(styleLayer); renderArea(); renderScatter(); renderTrend(); save(); };
+  $("cmp-area").onclick = () => { toggleCompare(a.code); renderArea(); };
   loadAddresses().then(() => {
     if (state.selected !== i) return;
     const rows = g.idx.slice().sort((x, y) => S.d[y] - S.d[x]);
@@ -1287,6 +1387,13 @@ function saleCard(k, withName) {
       ${fact("Flood risk", floodText(k) || (window.GM_LL && window.GM_LL.lat[k] ? FLOOD_VERY_LOW : ""))}
       ${fact("Coal mining", coalText(k, true))}
       ${fact("Clay", clayText(k, true))}
+      ${fact("Energy costs", S.ec && S.ec[k] > 0 ? `£${S.ec[k].toLocaleString("en-GB")} a year <span class="note">(EPC estimate, ${2000 + S.ey[k]} prices)</span>` : "")}
+      ${fact("Heating", S.eh && S.eh[k] >= 0 ? esc(D.heatTypes[S.eh[k]]) + (S.pv && S.pv[k] ? ` <span class="note">· solar panels</span>` : "") : "")}
+      ${fact("Could reach", S.ep && S.ep[k] >= 0 && S.ep[k] < S.e[k] ? `EPC ${epcBadge(S.ep[k])} <span class="note">with the certificate's suggested improvements</span>` : "")}
+      ${fact("Broadband", S.bb && S.bb[k] >= 0 ? (S.bb[k] >= 50 ? "Gigabit available" : S.bb[k] > 0 ? `Gigabit at ${S.bb[k]}% of the postcode` : "No gigabit at this postcode") + ` <span class="note">(Ofcom, 2026)</span>` : "")}
+      ${fact("Air (NO₂)", S.aq && S.aq[k] >= 0 ? `${(S.aq[k] / 10).toFixed(1)} µg/m³ <span class="note">(background, WHO guideline ${WHO.no2})</span>` : "")}
+      ${fact("Conservation area", S.ca && S.ca[k] > 0 && window.GM_LAYERS ? `<b>${esc(window.GM_LAYERS.caNames[S.ca[k] - 1])}</b> <span class="note">· extra planning rules</span>` : S.ca && S.ca[k] > 0 ? "<b>Yes</b> <span class=\"note\">· extra planning rules</span>" : "")}
+      ${fact("Listed building", S.lb && S.lb[k] >= 0 && window.GM_LAYERS ? (b => `<b>Possibly listed</b>: grade ${["I", "II*", "II"][b[2]]}, ${esc(b[3])} <a href="https://historicengland.org.uk/listing/the-list/list-entry/${b[4]}" target="_blank" rel="noopener">record ↗</a>`)(window.GM_LAYERS.lb[S.lb[k]]) : S.lb && S.lb[k] >= 0 ? "<b>Possibly listed</b> <span class=\"note\">(a listed building is within 12 m)</span>" : "")}
     </div>
     ${!S.f[k] ? `<div class="note">No Energy Performance Certificate matched, so size, rooms and rating are unknown.</div>` : ""}
   </div>`;
@@ -1692,9 +1799,24 @@ function resultsHtml(s) {
   return `<div class="stats results"><div class="res-h">Results <span class="note">(${yr})</span></div>${rows.join("")}
     <div class="note stat-key"><b class="avg-key"></b> England average for state mainstream schools</div></div>`;
 }
+// Admissions (DfE applications and offers): how many families put the school first, and how many got it
+const ADM_YEAR = window.GM_ADM_YEAR ? `${window.GM_ADM_YEAR.slice(0, 4)}` : "";
+const admPct = s => s.adm && s.adm[1] ? Math.round(s.adm[2] / s.adm[1] * 100) : null;
+function admHtml(s) {
+  if (!s.adm) return "";
+  const [places, first, got] = s.adm, p = admPct(s), per = places ? first / places : 0;
+  const tone = p == null ? "" : p >= 95 ? "almost everyone who put it first got a place" : p >= 80 ? "most families who put it first got a place" : p >= 60 ? "some families who put it first missed out" : "many families who put it first missed out";
+  return `<div class="zone-line adm-line"><b>Admissions, September ${ADM_YEAR} entry${s.phase === "P" ? " (Reception)" : s.phase === "S" ? " (Year 7)" : ""}:</b>
+    ${first ? `<b>${p}%</b> of the ${first.toLocaleString("en-GB")} families who put it first got a place: ${tone}.` : "no family put it as first choice."}
+    <div class="note">${places.toLocaleString("en-GB")} places offered · ${per >= 1.05 ? `${per.toFixed(1)} first-choice applications per place (oversubscribed)` : `${first} first-choice applications for ${places} places`}. DfE applications and offers. Faith and selective schools may admit by other criteria first.</div></div>`;
+}
 // one-line results summary for lists (area panel, house popups)
 function resultsShort(s) {
-  const r = s.res; if (!r) return "";
+  const p = admPct(s), adm = p != null ? ` · ${p}% of first choices offered` : "";
+  const r = s.res; if (!r) return p != null ? `${p}% of first choices offered` : "";
+  return resultsShortBase(r) + adm;
+}
+function resultsShortBase(r) {
   if (r.ks2 && r.ks2[0] != null) return `${Math.round(r.ks2[0])}% expected standard`;
   if (r.ks4 && r.ks4[1] != null) return `${Math.round(r.ks4[1])}% grade 5+ Eng &amp; maths`;
   return "";
@@ -1782,6 +1904,7 @@ function schoolPopup(s) {
     <div style="margin:6px 0 2px">${gradeHtml(s)}</div>
     <div class="note">${inspWhen}</div>
     <div class="zone-line" data-zone-line="${SC.indexOf(s)}"></div>
+    ${admHtml(s)}
     ${resultsHtml(s)}
     ${pupilsHtml(s)}
     <div class="psecs">
@@ -1962,6 +2085,41 @@ function renderCoal() {
     }
   });
 }
+// ---------- "More on map": conservation areas, listed buildings, road collisions, NO2 grid (site/layers.js)
+var layersLoading = null; // a declaration (hoisted): house popups call it before this line runs
+function loadLayers() { return window.GM_LAYERS ? Promise.resolve() : (layersLoading ||= loadScript("layers.js")); }
+map.createPane("more").style.zIndex = 413;
+map.createPane("morepts").style.zIndex = 436;
+const moreRenderer = L.canvas({ pane: "more" }), ptsRenderer = L.canvas({ pane: "morepts" });
+const moreLayers = {};
+const LB_COL = ["#7c2d12", "#c2410c", "#f59e0b"], SEV_COL = { 1: "#7f1d1d", 2: "#dc2626", 3: "#f59e0b" };
+const NO2_STEPS = [[10, "#e0f2fe"], [15, "#bae6fd"], [20, "#7dd3fc"], [25, "#38bdf8"], [30, "#0284c7"], [99, "#075985"]];
+function buildMore(k) {
+  const G = window.GM_LAYERS;
+  if (k === "ca") return L.layerGroup(G.ca.map((polys, i) => L.polygon(polys, { pane: "more", renderer: moreRenderer, color: "#a16207", weight: 1.5, dashArray: "4 3", fillColor: "#facc15", fillOpacity: 0.18 })
+    .bindTooltip(`<b>${esc(G.caNames[i])}</b><div class="note">Conservation area</div>`, { sticky: true })));
+  if (k === "lb") return L.layerGroup(G.lb.map(([lat, lon, g, name, ref]) => L.circleMarker([lat, lon], { pane: "morepts", renderer: ptsRenderer, radius: g < 2 ? 5 : 3.5, color: "#fff", weight: 1, fillColor: LB_COL[g], fillOpacity: 0.95 })
+    .bindTooltip(`<b>${esc(name)}</b><div class="note">Listed building, grade ${["I", "II*", "II"][g]}</div>`)
+    .bindPopup(`<b>${esc(name)}</b><div class="note">Listed building, grade ${["I", "II*", "II"][g]}</div><a href="https://historicengland.org.uk/listing/the-list/list-entry/${ref}" target="_blank" rel="noopener">Historic England record ↗</a>`)));
+  if (k === "coll") return L.layerGroup(G.coll.map(([lat, lon, sev, ped, cyc, yr]) => L.circleMarker([lat, lon], { pane: "morepts", renderer: ptsRenderer, radius: sev === 1 ? 5 : sev === 2 ? 4 : 2.6, color: "#fff", weight: 0.6, fillColor: SEV_COL[sev], fillOpacity: 0.9 })
+    .bindTooltip(`<b>${["", "Fatal", "Serious", "Slight"][sev]} injury collision</b>, 20${String(yr).padStart(2, "0")}${ped ? " · pedestrian hurt" : ""}${cyc ? " · cyclist hurt" : ""}`)));
+  if (k === "aq") return L.layerGroup(G.aq.map(([ll, v]) => { // 1 km squares (corners computed in the build)
+    const c = NO2_STEPS.find(s => v < s[0])[1];
+    return L.polygon(ll, { pane: "more", renderer: moreRenderer, stroke: false, fillColor: c, fillOpacity: 0.5 }).bindTooltip(`NO₂ ${v} µg/m³ (2026, background)`, { sticky: true }); }));
+}
+function renderMore() {
+  const want = state.more, lg = $("mlegend");
+  for (const k of Object.keys(moreLayers)) if (!want.includes(k) && map.hasLayer(moreLayers[k])) map.removeLayer(moreLayers[k]);
+  lg.hidden = !want.length;
+  lg.innerHTML = [
+    want.includes("ca") ? `<b>Conservation areas</b><span class="noise"><i style="background:#facc15;border-color:#a16207"></i>extra planning rules (only councils that have published their boundaries)</span>` : "",
+    want.includes("lb") ? `<b>Listed buildings:</b>${LB_COL.map((c, g) => `<span class="noise"><i style="background:${c};border-radius:50%"></i>grade ${["I", "II*", "II"][g]}</span>`).join("")}` : "",
+    want.includes("coll") ? `<b>Road injury collisions${RM ? ` ${RM.from}–${RM.to}` : ""}:</b>${[1, 2, 3].map(sv => `<span class="noise"><i style="background:${SEV_COL[sv]};border-radius:50%"></i>${["", "fatal", "serious", "slight"][sv]}</span>`).join("")}` : "",
+    want.includes("aq") ? `<b>NO₂ (µg/m³, 2026):</b>${NO2_STEPS.map(([t, c], i) => `<span class="noise"><i style="background:${c}"></i>${i ? NO2_STEPS[i - 1][0] : 0}${t < 99 ? "–" + t : "+"}</span>`).join("")}<span>WHO guideline 10; legal limit 40</span>` : "",
+  ].filter(Boolean).join(`<span style="flex-basis:100%;height:0"></span>`);
+  if (!want.length) return;
+  loadLayers().then(() => { for (const k of state.more) { moreLayers[k] ||= buildMore(k); if (!map.hasLayer(moreLayers[k])) moreLayers[k].addTo(map); } });
+}
 let clayLayer = null, clayLoading = null;
 function renderClay() {
   const on = state.coal.includes("clay");
@@ -2037,6 +2195,100 @@ const CR_LABEL = { violence: "Violence &amp; sexual offences", asb: "Anti-social
   burglary: "Burglary", vehicle: "Vehicle crime", publicorder: "Public order", drugs: "Drugs", robbery: "Robbery", other: "Other crime" };
 const ymLabel = m => new Date(m + "-01T00:00:00Z").toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
 const vsTxt = (v, ref, tol) => Math.abs(v - ref) <= ref * (tol || 0.1) ? "about average" : v > ref ? "above average" : "below average";
+// ---------- who lives here (Census 2021), homes & costs, environment & safety
+const CK = D.censusKeys || [], CA = D.censusAvg || {};
+const cv = (a, k) => a.ce ? a.ce[CK.indexOf(k)] : null;
+const pctTxt = v => v == null ? "–" : `${Math.round(v)}%`;
+function stack(parts) { // [[label, pct, colour]] -> a 100% bar with a key under it
+  const ps = parts.filter(p => p[1] > 0.4);
+  return `<div class="stack">${ps.map(([l, v, c]) => `<i style="width:${v}%;background:${c}" title="${l.replace(/&amp;/g, "&")}: ${Math.round(v)}%"></i>`).join("")}</div>
+    <div class="stack-key">${ps.map(([l, v, c]) => `<span><i style="background:${c}"></i>${l} <b>${Math.round(v)}%</b></span>`).join("")}</div>`;
+}
+const cmpReg = (v, avg, tol) => avg == null || v == null ? "" : Math.abs(v - avg) <= (tol || Math.max(2, avg * 0.15)) ? "about average" : v > avg ? "above average" : "below average";
+function cbar(a, key, label, color, tip) {
+  const v = cv(a, key), m = CA[key]; if (v == null) return "";
+  return statBar(label, v, `<b>${Math.round(v)}%</b> · ${cmpReg(v, m)}`, m, color, `${tip || label.replace(/&amp;/g, "&")}. Greater Manchester & Cheshire: ${Math.round(m)}%. Census 2021.`);
+}
+function peopleSummary(a) {
+  if (!a.ce) return "";
+  return `median age ${cv(a, "median_age")} · ${pctTxt(cv(a, "hh_children"))} families with children · ${pctTxt(cv(a, "own_outright") + cv(a, "own_mortgage"))} own their home`;
+}
+function peopleHtml(a) {
+  if (!a.ce) return "";
+  const g = k => cv(a, k);
+  return `<div class="sch"><div class="note">Census 2021 (ONS), for this neighbourhood. The marks show the average for Greater Manchester &amp; Cheshire.</div>
+    <h3>Age</h3><div class="sch-row"><span>Median age</span><span><b>${g("median_age")}</b> <span class="note">(area ${Math.round(CA.median_age)})</span></span></div>
+    ${stack([["0–15", g("age_0_15"), "#93c5fd"], ["16–29", g("age_16_29"), "#3b82f6"], ["30–64", g("age_30_64"), "#1d4ed8"], ["65+", g("age_65"), "#1e3a8a"]])}
+    <h3>Households</h3><div class="stats">
+      ${cbar(a, "hh_children", "Families with dependent children", "#0e7490")}
+      ${cbar(a, "hh_single", "One person living alone", "#0e7490")}
+      ${cbar(a, "hh_66", "Everyone aged 66 or over", "#0e7490", "Households where everyone is 66 or over")}
+      ${cbar(a, "students", "Full-time students (of adults)", "#0e7490", "Residents aged 16+ who are full-time students")}</div>
+    <h3>Homes</h3>
+    ${stack([["Owned outright", g("own_outright"), "#15803d"], ["Mortgage", g("own_mortgage"), "#4ade80"], ["Social rent", g("rent_social"), "#f59e0b"], ["Private rent", g("rent_private"), "#ef4444"]])}
+    <div class="stats" style="margin-top:8px">${cbar(a, "no_car", "Households with no car", "#64748b")}${cbar(a, "cars_2", "Households with 2+ cars", "#64748b")}</div>
+    <h3>Getting to work <span class="note">(during 2021 lockdowns: working from home is high)</span></h3>
+    ${stack([["Car", g("work_car"), "#64748b"], ["Bus", g("work_bus"), "#6250d6"], ["Train", g("work_train"), "#7c3aed"], ["Tram", g("work_tram"), "#a855f7"], ["Walk or cycle", g("work_walk_cycle"), "#15803d"], ["From home", g("work_home"), "#cbd5e1"]])}
+    <h3>Education, work &amp; health</h3><div class="stats">
+      ${cbar(a, "degree", "Degree or higher", "#0f766e", "Residents aged 16+ whose highest qualification is level 4 or above (degree, HND or similar)")}
+      ${cbar(a, "no_quals", "No qualifications", "#0f766e", "Residents aged 16+ with no qualifications")}
+      ${cbar(a, "prof", "Managerial or professional jobs", "#0f766e", "Residents aged 16+ in higher or lower managerial, administrative and professional occupations (NS-SEC 1–2)")}
+      ${cbar(a, "health_good", "Good or very good health", "#0f766e", "Residents describing their health as good or very good")}</div>
+    <h3>Ethnic groups</h3>
+    ${stack([["White", g("eth_white"), "#94a3b8"], ["Asian", g("eth_asian"), "#f59e0b"], ["Black", g("eth_black"), "#7c3aed"], ["Mixed", g("eth_mixed"), "#14b8a6"], ["Other", g("eth_other"), "#ec4899"]])}</div>`;
+}
+const GM = D.growthMeta, RM = D.roadMeta, TAX = D.tax;
+const BANDS = "ABCDEFGH";
+function homesSummary(a) {
+  return [a.gr ? `prices ${a.gr[0] > 0 ? "+" : ""}${a.gr[0]}% a year` : "", a.en ? `${a.en.c_plus}% EPC C+` : "", a.ct ? `mostly band ${BANDS[a.ct.indexOf(Math.max(...a.ct))]}` : ""].filter(Boolean).join(" · ");
+}
+function homesHtml(a) {
+  const out = [];
+  if (a.gr && GM) out.push(`<h3>Price growth</h3><div class="sch-row"><span>Homes resold here gained a median <b>${a.gr[0]}% a year</b> <span class="note">(${a.gr[1]} repeat sales, ${cmpReg(a.gr[0], GM.median, 0.5).replace("average", `average of ${GM.median}%`)})</span></span></div>
+    <div class="note">Same home sold twice, at least 4 years apart (Land Registry). Includes any improvements made between sales.</div>`);
+  if (a.to != null) out.push(`<div class="sch-row"><span>Homes sold each year</span><span><b>${a.to}</b> <span class="note">per 100 households</span></span></div>`);
+  if (a.en) {
+    const ht = a.en.heat ? `${D.heatTypes[a.en.heat[0]]} (${a.en.heat[1]}%)` : "";
+    out.push(`<h3>Energy</h3><div class="sch-row"><span>Homes sold with EPC rating C or better</span><span><b>${a.en.c_plus}%</b></span></div>
+      ${ht ? `<div class="sch-row"><span>Main heating</span><span>${ht}</span></div>` : ""}
+      ${a.en.cost ? `<div class="sch-row"><span>Typical running costs <span class="note">(EPCs since 2023)</span></span><span><b>£${a.en.cost.toLocaleString("en-GB")}</b> a year</span></div>` : ""}
+      <div class="note">From the Energy Performance Certificates of homes sold here. Running costs are the certificate's estimate for heating, hot water and lighting.</div>`);
+  }
+  if (a.ct && TAX) {
+    const tot = a.ct.reduce((x, y) => x + y, 0) || 1, ch = TAX[a.ladcd], eng = TAX.england;
+    const top = a.ct.indexOf(Math.max(...a.ct));
+    out.push(`<h3>Council tax <span class="note">(${TAX._year})</span></h3>
+      ${stack(a.ct.map((n, k) => [`Band ${BANDS[k]}`, n / tot * 100, ["#dcfce7", "#bbf7d0", "#86efac", "#4ade80", "#22c55e", "#16a34a", "#15803d", "#14532d"][k]]))}
+      ${ch ? `<div class="sch-row"><span>Band ${BANDS[top]} here, ${esc(a.lad)} <span class="note">(most common band; incl. parish)</span></span><span><b>£${Math.round(ch[top]).toLocaleString("en-GB")}</b> a year</span></div>
+      <div class="sch-row"><span>Band D in ${esc(a.lad)}</span><span><b>£${Math.round(ch[3]).toLocaleString("en-GB")}</b> <span class="note">(England £${Math.round(eng[3]).toLocaleString("en-GB")})</span></span></div>` : ""}
+      <div class="note">Bands of the homes in this neighbourhood (Valuation Office, March 2026). Check a home's own band on GOV.UK.</div>`);
+  }
+  if (a.bb) out.push(`<h3>Broadband</h3><div class="sch-row"><span>Premises with gigabit-capable broadband</span><span><b>${a.bb[0]}%</b></span></div>
+    ${a.bb[1] > 0 ? `<div class="sch-row"><span>Can't get decent broadband (10 Mbit/s)</span><span><b>${a.bb[1]}%</b></span></div>` : ""}<div class="note">Ofcom Connected Nations, January 2026.</div>`);
+  return out.length ? `<div class="sch">${out.join("")}</div>` : "";
+}
+const WHO = { no2: 10, pm25: 5 }; // WHO 2021 annual guideline (µg/m³); legal limits in England: NO2 40, PM2.5 20 (10 by 2040)
+function envSummary(a) {
+  return [a.aq ? `NO₂ ${a.aq[0]} µg/m³` : "", a.rd ? `${a.rd[0]} road collisions in 5 years` : "", a.ca ? `${a.ca}% in a conservation area` : ""].filter(Boolean).join(" · ");
+}
+function envHtml(a) {
+  const out = [];
+  if (a.aq) out.push(`<h3>Air quality <span class="note">(Defra modelled background, 2026)</span></h3>
+    <div class="sch-row"><span>Nitrogen dioxide (NO₂), mainly from traffic</span><span><b>${a.aq[0]}</b> µg/m³</span></div>
+    <div class="sch-row"><span>Fine particles (PM2.5)</span><span><b>${a.aq[1]}</b> µg/m³</span></div>
+    <div class="note">Yearly averages for the 1 km square at the area's centre, away from busy roads (roadside levels are higher). WHO guidelines: NO₂ ${WHO.no2}, PM2.5 ${WHO.pm25}; legal limits in England: NO₂ 40, PM2.5 20.</div>`);
+  if (a.rd && RM) {
+    const pop = a.cr ? a.cr.pop : null;
+    out.push(`<h3>Road safety <span class="note">(${RM.from}–${RM.to})</span></h3>
+      <div class="sch-row"><span>Injury collisions in this neighbourhood</span><span><b>${a.rd[0]}</b></span></div>
+      <div class="sch-row"><span>…with someone killed or seriously injured</span><span><b>${a.rd[1]}</b></span></div>
+      <div class="sch-row"><span>…involving a pedestrian / a cyclist</span><span><b>${a.rd[2]}</b> / <b>${a.rd[3]}</b></span></div>
+      <div class="note">Police-reported injury collisions (DfT). Busy main roads through an area raise its count. Show them on the map with Map layers → More on map.</div>`);
+  }
+  if (a.ca) out.push(`<h3>Heritage</h3><div class="sch-row"><span>Homes sold inside a conservation area</span><span><b>${a.ca}%</b></span></div>
+    <div class="note">In a conservation area, demolition, some extensions, cladding, windows and tree work need permission.</div>`);
+  return out.length ? `<div class="sch">${out.join("")}</div>` : "";
+}
 function crimeSummary(a) {
   if (a.cr) return `${a.cr.rate} crimes per 1,000 residents · ${vsTxt(a.cr.rate, CRM.cheshire.rate).replace("average", "Cheshire")}`;
   const c = CRC && CRC[a.ladcd];
@@ -2137,7 +2389,10 @@ function amenPopup(j) {
   const rows = [["Address", esc(M.addr[j])], ["Opening hours", esc(M.hours[j]).replace(/;\s*/g, "<br>")],
     ["Phone", M.phone[j] ? `<a href="tel:${esc(M.phone[j].replace(/\s/g, ""))}">${esc(M.phone[j])}</a>` : ""],
     ["Website", web ? `<a href="${esc(/^https?:/i.test(web) ? web : "https://" + web)}" target="_blank" rel="noopener">${esc(web.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "").slice(0, 40))} ↗</a>` : ""]].filter(r => r[1]);
-  return `<b>${esc(M.name[j] || kind)}</b><div class="note">${legendIcon(C.glyph, C.color, true)} ${esc(kind)} · ${C.label}</div>
+  const cq = M.cqc && M.cqc[j] ? M.cqc[j].split("|") : null;
+  const cqHtml = cq ? `<div class="zone-line"><b>CQC rating: ${({ O: "Outstanding", G: "Good", R: "Requires improvement", I: "Inadequate" })[cq[0]] || "–"}</b> <span class="note">(${esc(cq[1])}, ${esc(cq[3])})</span>
+    <a href="https://www.cqc.org.uk/location/${esc(cq[2])}" target="_blank" rel="noopener">CQC report ↗</a></div>` : "";
+  return `<b>${esc(M.name[j] || kind)}</b><div class="note">${legendIcon(C.glyph, C.color, true)} ${esc(kind)} · ${C.label}</div>${cqHtml}
     ${rows.length ? `<div class="dl">${rows.map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join("")}</div>` : ""}
     <div style="margin-top:6px"><a href="https://www.google.com/maps/search/?api=1&query=${lat},${lon}" target="_blank" rel="noopener">Google Maps ↗</a> ·
       <a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lon}" target="_blank" rel="noopener">Street View ↗</a></div>
@@ -2291,7 +2546,8 @@ function amenSummary(a) {
 }
 function amenHtml(a) {
   if (!a.am) return "";
-  const rows = Object.entries(a.am.near).map(([k, [j, d]]) => `<div class="sch-row"><span><a href="#" data-amen="${j}">${k}</a> <span class="note amen-name" data-amen-name="${j}"></span></span><span class="note">${km(d)}</span></div>`).join("");
+  const GPR = { O: "Outstanding", G: "Good", R: "Requires improvement", I: "Inadequate" };
+  const rows = Object.entries(a.am.near).map(([k, [j, d]]) => `<div class="sch-row"><span><a href="#" data-amen="${j}">${k}</a> <span class="note amen-name" data-amen-name="${j}"></span>${k === "GP surgery" && a.am.gpr ? ` <span class="note">· CQC ${GPR[a.am.gpr]}</span>` : ""}</span><span class="note">${km(d)}</span></div>`).join("");
   return `<div class="sch"><div class="note">Nearest places, straight-line from the area's centre (OpenStreetMap).</div>${rows}
     <div class="sch-row"><span>Places to eat &amp; drink within 800 m <span class="note">(~10 min walk)</span></span><span><b>${a.am.food800}</b></span></div></div>`;
 }
@@ -2304,6 +2560,7 @@ document.addEventListener("click", e => {
   e.preventDefault();
   loadAmen().then(() => {
     const j = +t.dataset.amen, M = window.GM_AMEN, cat = M.cats[M.c[j]];
+    if (!cat) return;
     if (!state.amen.includes(cat)) F.amen.set(state.amen.concat(cat));
     hideSheet(); $("map").scrollIntoView({ behavior: "smooth", block: "center" });
     map.setView([M.lat[j], M.lon[j]], Math.max(map.getZoom(), 16));
@@ -2354,16 +2611,150 @@ function updateSummaries() {
     state.built.length ? "built " + F.built.label() : "", state.priceMin || state.priceMax ? priceLabel() : "", F.period.label()];
   $("sum-filters").textContent = f.filter(Boolean).join(" · ");
   const sel = $("f-metric"), metric = sel.options[sel.selectedIndex].text.replace(/^\s*↳\s*/, "").replace(/\s*\(.*\)$/, "");
-  const l = ["Colour: " + metric, state.schools.length ? "Schools" : "", state.transport.length ? "Transport" : "", state.noise.length ? "Noise" : "", state.flood.length ? "Flood risk" : "", state.coal.length ? "Ground stability" : "", state.amen.length ? "Amenities" : "", state.zones.length ? "School zones" : ""];
+  const l = ["Colour: " + metric, state.schools.length ? "Schools" : "", state.transport.length ? "Transport" : "", state.noise.length ? "Noise" : "", state.flood.length ? "Flood risk" : "", state.coal.length ? "Ground stability" : "", state.more.length ? "More layers" : "", state.amen.length ? "Amenities" : "", state.zones.length ? "School zones" : ""];
   $("sum-layers").textContent = l.filter(Boolean).join(" · ");
 }
 
 // ---------- render
 let lastLad = null;
+// ---------- Find areas for me: each factor is ranked across all neighbourhoods (0 worst .. 1 best),
+// then averaged with the importance the user gives it; hard limits (budget, commute) blank the rest
+const FIND = [
+  ["schools", "Good schools nearby", "Nearest state primary and secondary: Ofsted grade and the share of first-choice applicants offered a place"],
+  ["crime", "Low crime", "Deprivation crime score (1 = highest crime 10% of England, 10 = lowest)"],
+  ["quiet", "Quiet streets", "Few homes with road noise of 55 dB or more"],
+  ["flood", "Low flood risk", "Few homes at medium or high flood risk"],
+  ["imd", "Less deprived", "Overall deprivation decile (IMD 2025)"],
+  ["families", "Families nearby", "Share of households with dependent children (Census 2021)"],
+  ["local", "Shops & parks close by", "Distance to the nearest supermarket and park"],
+  ["transport", "Good public transport", "Buses and trams per hour nearby, and distance to a train or tram stop"],
+  ["growth", "Rising prices", "Median yearly price growth of homes resold"],
+  ["broadband", "Fast broadband", "Share of premises with gigabit broadband"],
+  ["air", "Clean air", "Lower background nitrogen dioxide"],
+];
+const W_LABEL = ["Not important", "Important", "Very important"];
+const BUDGETS = [0, 150000, 200000, 250000, 300000, 400000, 500000, 750000, 1000000];
+const COMMUTES = [0, 20, 30, 45, 60, 90];
+const GRADE_SCORE = { 1: 1, 2: 0.8, 3: 0.55, 4: 0.25, 5: 0, 0: 0.5 };
+let findRanks = null, matchScore = null;
+function findRaw(a) { // raw value per factor, higher = better (null = unknown)
+  // nearest school admitting by distance (state, not selective or junior-only: the nearest-school zone schools)
+  const sch = ph => { const x = a.sch && a.sch.find(([j]) => SC[j].phase === ph && zoneEligible(SC[j])); if (!x) return null;
+    const s = SC[x[0]], p = admPct(s); return GRADE_SCORE[s.cat] * 0.65 + (p == null ? 0.5 : p / 100) * 0.35 - Math.min(x[1], 3000) / 3000 * 0.15; };
+  const sp = sch("P"), ss = sch("S"), near = k => a.am && a.am.near[k] ? a.am.near[k][1] : null;
+  return {
+    schools: sp == null && ss == null ? null : ((sp ?? ss) + (ss ?? sp)) / 2,
+    crime: a.crime, quiet: a.noisy == null ? null : -a.noisy, flood: a.flood == null ? null : -a.flood, imd: a.imd,
+    families: cv(a, "hh_children"), local: near("Supermarket") == null ? null : -(near("Supermarket") + (near("Park") ?? 1500)),
+    transport: a.tr ? (a.ptph || 0) - (Math.min(a.tr.rt, 5000) / 100) : null, growth: a.gr ? a.gr[0] : null,
+    broadband: a.bb ? a.bb[0] : null, air: a.aq ? -a.aq[0] : null,
+  };
+}
+function computeFindRanks() { // percentile rank of each area for each factor, once
+  const raw = A.map(findRaw); findRanks = {};
+  for (const [k] of FIND) {
+    const vals = raw.map((r, i) => [r[k], i]).filter(([v]) => v != null).sort((x, y) => x[0] - y[0]);
+    const r = new Float32Array(A.length).fill(0.5); // unknown counts as middling
+    vals.forEach(([v, i], n) => { r[i] = vals.length > 1 ? n / (vals.length - 1) : 0.5; });
+    // ties share their mean rank, so e.g. the many areas with no flood risk score alike
+    let s0 = 0; for (let n = 1; n <= vals.length; n++) if (n === vals.length || vals[n][0] !== vals[s0][0]) {
+      const m = (s0 + n - 1) / 2 / Math.max(vals.length - 1, 1); for (let t = s0; t < n; t++) r[vals[t][1]] = m; s0 = n; }
+    findRanks[k] = r;
+  }
+}
+const findActive = () => Object.values(state.find.w || {}).some(v => v > 0) || state.find.budget > 0 || state.find.commute > 0;
+function computeMatch() {
+  if (!findActive()) { matchScore = null; return; }
+  if (!findRanks) computeFindRanks();
+  const w = state.find.w || {}, keys = FIND.map(f => f[0]).filter(k => w[k] > 0), tot = keys.reduce((x, k) => x + w[k], 0);
+  matchScore = A.map((a, i) => {
+    if (state.find.budget && !(agg[i].median != null && agg[i].median <= state.find.budget)) return null;
+    if (state.find.commute && !(a.cc != null && a.cc <= state.find.commute)) return null;
+    return tot ? keys.reduce((x, k) => x + w[k] * findRanks[k][i], 0) / tot * 100 : 50;
+  });
+}
+function renderFind() {
+  const f = state.find, w = f.w || {}, box = $("find");
+  const opt = (vals, cur, lab) => vals.map(v => `<option value="${v}"${+cur === v ? " selected" : ""}>${lab(v)}</option>`).join("");
+  box.innerHTML = `
+    <label title="The neighbourhood's median sold price, for the homes matching your filters (type, period…)">Budget<select data-find="budget">${opt(BUDGETS, f.budget || 0, v => v ? "Up to " + gbpK(v) : "Any")}</select></label>
+    <label title="Bus or Metrolink to Manchester city centre, arriving by 9am on a weekday (trains not included yet)">Bus/tram to city centre<select data-find="commute">${opt(COMMUTES, f.commute || 0, v => v ? `Up to ${v} min` : "Any")}</select></label>
+    ${FIND.map(([k, lab, tip]) => `<label title="${esc(tip)}">${lab}<select data-find-w="${k}">${opt([0, 1, 2], w[k] || 0, v => W_LABEL[v])}</select></label>`).join("")}
+    <div class="wide" id="find-out"></div>`;
+  const out = $("find-out");
+  if (!findActive()) { out.innerHTML = `<p class="note">Choose what matters to you: the map then colours every neighbourhood by how well it matches (0–100) and the best 20 are listed here. Trains aren't in the commute times yet.</p>`; return; }
+  const top = A.map((a, i) => [matchScore[i], i]).filter(([v, i]) => v != null && inScope(A[i])).sort((x, y) => y[0] - x[0]).slice(0, 20);
+  out.innerHTML = top.length ? `<div class="row"><b>Best matches</b><button type="button" class="link" data-find-clear>Clear priorities</button></div>
+    <div class="find-cols">${[top.slice(0, 10), top.slice(10, 20)].filter(c => c.length).map((col, c) => `<div class="find-top">
+      <span class="h">#</span><span class="h">Neighbourhood</span><span class="h r">Median price</span><span class="h r" title="How well the area matches your priorities, out of 100">Match</span>
+      ${col.map(([v, i], n) =>
+      `<span class="n">${c * 10 + n + 1}</span><span><a href="#" data-pick-area="${i}">${esc(A[i].hood || A[i].name)}</a> <span class="note">${esc(A[i].name)}</span></span>
+      <span class="note r">${agg[i].median != null ? gbpK(agg[i].median) : "–"}</span><span class="sc r"><b>${Math.round(v)}</b><span class="note">/100</span></span>`).join("")}</div>`).join("")}</div>
+    <p class="note"><b>Match</b> is a score out of 100: how well the neighbourhood fits your priorities compared with all others (100 = best fit). Scores rank each neighbourhood against all others in Greater Manchester &amp; Cheshire on the things you chose. A guide to where to look, not a verdict: visit, and check schools' admissions and the home itself.</p>`
+    : `<div class="row"><b>No neighbourhood fits these limits.</b><button type="button" class="link" data-find-clear>Clear priorities</button></div>`;
+}
+document.addEventListener("change", e => {
+  const t = e.target; if (!t.closest || !t.closest("#find")) return;
+  state.find = { ...state.find, w: { ...(state.find.w || {}) } };
+  if (t.dataset.find) state.find[t.dataset.find] = +t.value;
+  if (t.dataset.findW) state.find.w[t.dataset.findW] = +t.value;
+  if (findActive() && state.metric !== "match") { state.metric = "match"; }
+  if (!findActive() && state.metric === "match") state.metric = "price";
+  save(); render();
+});
+document.addEventListener("click", e => {
+  const c = e.target.closest("[data-find-clear]");
+  if (c) { e.preventDefault(); state.find = {}; if (state.metric === "match") state.metric = "price"; save(); render(); return; }
+  const p = e.target.closest("[data-pick-area]");
+  if (p) { e.preventDefault(); selectArea(+p.dataset.pickArea, true); if (!compact()) $("map").scrollIntoView({ behavior: "smooth", block: "start" }); }
+});
+// ---------- compare up to 3 neighbourhoods
+function toggleCompare(code) {
+  state.compare = state.compare.includes(code) ? state.compare.filter(c => c !== code) : state.compare.concat(code).slice(-3);
+  save(); renderCompare();
+}
+function renderCompare() {
+  const box = $("compare"), list = state.compare.map(c => A.findIndex(a => a.code === c)).filter(i => i >= 0);
+  box.hidden = !list.length; if (!list.length) return;
+  const schoolCell = (a, ph) => { const x = a.sch && a.sch.find(([j]) => SC[j].phase === ph && zoneEligible(SC[j])); if (!x) return "–";
+    const s = SC[x[0]], p = admPct(s); return `${esc(s.name)} <span class="note">${km(x[1])}</span><br>${gradeHtml(s)}${p != null ? ` <span class="note">· ${p}% of first choices offered</span>` : ""}`; };
+  const rows = [
+    ["Prices"], ["Median price", (a, g) => g.median != null ? gbp(g.median) : "–"], ["Per m²", (a, g) => g.ppmMed ? VALUE.ppm.long(g.ppmMed) : "–"],
+    ["Price growth", a => a.gr ? `${a.gr[0]}% a year` : "–"], ["Council tax band D", a => D.tax && D.tax[a.ladcd] ? "£" + Math.round(D.tax[a.ladcd][3]).toLocaleString("en-GB") : "–"],
+    ["Getting around"], ["Bus/tram to city centre", a => a.cc != null ? a.cc + " min" : "–"], ["Nearest train/tram stop", a => a.tr ? km(a.tr.rt) : "–"], ["Buses & trams per hour", a => a.ptph ?? "–"],
+    ["Schools"], ["Nearest state primary", a => schoolCell(a, "P")], ["Nearest state secondary", a => schoolCell(a, "S")],
+    ["Safety & environment"], ["Deprivation (IMD decile)", a => a.imd], ["Crime decile (10 = lowest)", a => a.crime], ["Crimes per 1,000 (Cheshire)", a => a.cr ? a.cr.rate : "–"],
+    ["Road noise 55 dB+", a => a.noisy != null ? a.noisy + "%" : "–"], ["Flood risk (medium/high)", a => a.flood != null ? a.flood + "%" : "–"], ["NO₂ (µg/m³)", a => a.aq ? a.aq[0] : "–"],
+    ["People"], ["Median age", a => cv(a, "median_age") ?? "–"], ["Families with children", a => pctTxt(cv(a, "hh_children"))], ["Own their home", a => a.ce ? pctTxt(cv(a, "own_outright") + cv(a, "own_mortgage")) : "–"],
+    ["Degree or higher", a => pctTxt(cv(a, "degree"))],
+    ["Homes"], ["EPC C or better", a => a.en ? a.en.c_plus + "%" : "–"], ["Gigabit broadband", a => a.bb ? a.bb[0] + "%" : "–"],
+    ...(matchScore ? [["Your match score", (a, g, i) => matchScore[i] != null ? `<b>${Math.round(matchScore[i])}</b> / 100` : "outside your limits"]] : []),
+  ];
+  box.innerHTML = `<div class="row"><h2>Compare neighbourhoods</h2><button type="button" class="link" data-cmp-clear>Clear</button></div>
+    <div class="note">Add up to 3 with "＋ Compare" in the neighbourhood panel. Prices follow the current filters. Nearest schools are those that admit by distance (not selective or junior-only), in a straight line from the area's centre.</div>
+    <div class="cmp-wrap"><table class="cmp"><tr><th></th>${list.map(i => `<th><a href="#" data-pick-area="${i}">${esc(A[i].hood || A[i].name)}</a><div class="note">${esc(A[i].name)} · ${esc(A[i].lad)}</div>
+      <button type="button" class="link" data-cmp-del="${A[i].code}">Remove</button></th>`).join("")}</tr>
+    ${rows.map(([lab, f]) => f ? `<tr><td>${lab}</td>${list.map(i => `<td>${f(A[i], agg[i], i)}</td>`).join("")}</tr>` : `<tr class="grp"><td colspan="${list.length + 1}">${lab}</td></tr>`).join("")}</table></div>`;
+}
+document.addEventListener("click", e => {
+  const d = e.target.closest("[data-cmp-del]"), c = e.target.closest("[data-cmp-clear]");
+  if (d) { e.preventDefault(); toggleCompare(d.dataset.cmpDel); if (state.selected != null) renderArea(); }
+  if (c) { e.preventDefault(); state.compare = []; save(); renderCompare(); if (state.selected != null) renderArea(); }
+});
+$("copy-link").addEventListener("click", async () => {
+  save();
+  try { await navigator.clipboard.writeText(location.href); $("copy-note").textContent = "Link copied: it opens this exact view."; }
+  catch (e) { $("copy-note").textContent = "Copy this address: " + location.href; }
+  setTimeout(() => { $("copy-note").textContent = ""; }, 4000);
+});
 function render() {
   computePlace();
   if (state.selected != null && !inScope(A[state.selected])) state.selected = null;
   agg = aggregate();
+  computeMatch();
+  $("og-match").hidden = !matchScore;
+  if (state.metric === "match" && !matchScore) state.metric = "price";
+  $("f-metric").value = state.metric;
   const V = VALUE[state.metric] || VALUE.price, step = V.round;
   const meds = agg.map((g, i) => inScope(A[i]) ? V.get(g, A[i]) : null).filter(m => m != null).sort((a, b) => a - b);
   // 7 quantile bands, rounded and kept strictly increasing so no band repeats.
@@ -2376,9 +2767,14 @@ function render() {
   geoLayer.eachLayer(styleLayer);
   const ladKey = state.lad.slice().sort().join("|") + "#" + state.hoods.slice().sort().join("|") + "#" + state.pcs.slice().sort().join("|");
   if (ladKey !== lastLad) { lastLad = ladKey; fitScope(); }
-  renderLabels(); renderLegend(); renderSchools(); renderStops(); renderNoise(); renderFlood(); renderCoal(); renderAmenities(); renderZones(); updateSummaries(); renderHoodChips(); renderTrend(); renderTiles(); renderBars(); renderScatter(); renderArea();
+  renderLabels(); renderLegend(); renderSchools(); renderStops(); renderNoise(); renderFlood(); renderCoal(); renderMore(); renderAmenities(); renderZones(); updateSummaries(); renderHoodChips(); renderTrend(); renderTiles(); renderBars(); renderScatter(); renderArea();
+  renderFind(); renderCompare();
+  $("sum-find").textContent = findActive() ? `${Object.values(state.find.w || {}).filter(v => v > 0).length} priorities${state.find.budget ? " · up to " + gbpK(state.find.budget) : ""}${state.find.commute ? ` · ≤${state.find.commute} min` : ""}` : "Rank neighbourhoods by what matters to you";
 }
+if (state._selCode) { const i = A.findIndex(a => a.code === state._selCode); if (i >= 0) state.selected = i; delete state._selCode; }
+if (findActive()) $("sec-find").open = true;
 render();
+if (state.selected != null) geoLayer.eachLayer(l => { if (l._i === state.selected) map.fitBounds(l.getBounds(), { maxZoom: 15, padding: [20, 20] }); });
 // a saved pick that is a postcode without sales needs the full postcode list to find its neighbourhood
 if (state.pcs.some(k => k.split(" ")[1]?.length === 3 && !PCS.includes(k))) loadNoPc().then(() => { lastLad = null; render(); });
 })();
