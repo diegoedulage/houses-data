@@ -29,7 +29,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink);
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-.wrap { max-width: 1280px; margin: 0 auto; padding: 20px 16px 40px; }
+.wrap { max-width: 1560px; margin: 0 auto; padding: 20px 16px 40px; }
 h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
 h2 { font-size: 15px; margin: 0 0 2px; }
 .sub { color: var(--ink-2); margin: 0 0 16px; }
@@ -44,16 +44,22 @@ select { font: inherit; color: var(--ink); background: var(--surface); border: 1
 .tile .k { font-size: 12px; color: var(--ink-2); }
 .tile .v { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
 .tile .s { font-size: 12px; color: var(--muted); }
-.main { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px; }
-@media (max-width: 900px) { .main { grid-template-columns: 1fr; } }
+/* desktop: a big map with the neighbourhood panel beside it, as tall as the map card and scrolling on
+   its own; the whole-selection charts sit below. Narrow screens: one column. */
+.main { display: grid; grid-template-columns: minmax(0, 2.3fr) minmax(340px, 1fr); gap: 14px; align-items: stretch; }
+.main > #area { height: 0; min-height: 100%; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; }
+.below { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 14px; margin-top: 14px; align-items: start; }
+@media (max-width: 900px) {
+  .main, .below { grid-template-columns: 1fr; }
+  .main > #area { height: auto; min-height: 0; overflow: visible; }
+}
 .card { padding: 14px; min-width: 0; }
-#map { height: 560px; border-radius: 8px; background: var(--page); }
+#map { height: clamp(560px, calc(100vh - 190px), 960px); border-radius: 8px; background: var(--page); } /* as tall as the screen allows */
 
 .legend { display: flex; align-items: center; gap: 0; margin-top: 8px; flex-wrap: wrap; font-size: 11px; color: var(--ink-2); }
 .legend .sw { display: flex; flex-direction: column; align-items: center; min-width: 38px; flex: 1; }
 .legend .sw i { display: block; height: 10px; width: 100%; border-right: 2px solid var(--surface); }
 .legend .sw span { margin-top: 3px; white-space: nowrap; }
-.side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .chart { position: relative; }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
 .chart text { fill: var(--muted); font-size: 11px; }
@@ -428,24 +434,24 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
       <div class="slegend" id="alegend" hidden></div>
       <div class="slegend" id="zlegend" hidden></div>
     </div>
-    <div class="side">
-      <div class="card">
-        <div class="row"><h2 id="bars-title">Median price by deprivation decile</h2><button class="link" id="toggle-table">Show table</button></div>
-        <div class="seg" role="group" aria-label="Bar chart measure"><button type="button" data-bar="price">Price</button><button type="button" data-bar="ppm">£ per m²</button><button type="button" data-bar="size">Floor area</button></div>
-        <div class="note">1 = most deprived 10% of England, 10 = least deprived</div>
-        <div class="chart" id="bars"></div>
-        <div id="bars-table" hidden></div>
-      </div>
-      <div class="card" id="area"><h2>Neighbourhood</h2><p class="empty">Select an area on the map.</p></div>
-    </div>
+    <div class="card" id="area"><h2>Neighbourhood</h2><p class="empty">Select an area on the map.</p></div>
   </div>
 
-  <div class="card" style="margin-top:14px">
+  <div class="below">
+    <div class="card">
+      <div class="row"><h2 id="bars-title">Median price by deprivation decile</h2><button class="link" id="toggle-table">Show table</button></div>
+      <div class="seg" role="group" aria-label="Bar chart measure"><button type="button" data-bar="price">Price</button><button type="button" data-bar="ppm">£ per m²</button><button type="button" data-bar="size">Floor area</button></div>
+      <div class="note">1 = most deprived 10% of England, 10 = least deprived</div>
+      <div class="chart" id="bars"></div>
+      <div id="bars-table" hidden></div>
+    </div>
+  <div class="card">
     <div class="row"><h2>Average price per m² over time</h2><button class="link" id="toggle-trend-table">Show table</button></div>
     <div class="note" id="trend-note"></div>
     <div class="slegend" id="trend-legend"></div>
     <div class="chart" id="trend"></div>
     <div id="trend-table" hidden></div>
+  </div>
   </div>
 
   <div class="card" style="margin-top:14px">
@@ -1083,6 +1089,9 @@ function trendSeries(areaIdx) {
   }
   return TR.years.map((yr, y) => ({ yr, v: n[y] >= 5 ? sum[y] / n[y] : null, n: n[y] })); // under 5 sales: too few to show
 }
+// redraw when its width changes (window resized, layout switches between one and two columns)
+let trendW = 0, trendT = 0;
+new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w && Math.abs(w - trendW) > 20) { trendW = w; clearTimeout(trendT); trendT = setTimeout(renderTrend, 150); } }).observe($("trend"));
 function renderTrend() {
   const box = $("trend"); if (!TR) { box.innerHTML = `<p class="note">No trend data (site/trends.js).</p>`; return; }
   const scoped = A.map((a, i) => inScope(a) ? i : -1).filter(i => i >= 0), all = A.map((_, i) => i);
@@ -1094,8 +1103,9 @@ function renderTrend() {
   const typeTxt = state.type.length ? state.type.map(t => TYPE_NAMES[+t]).join(", ") : "all property types";
   $("trend-note").textContent = `${state.pcs.length ? "Postcode picks use the whole areas (LSOAs) that contain them. " : ""}Mean price per m² of homes sold each year, ${typeTxt}. Uses each home's EPC floor area (certificates start in 2008, so earlier years use the home's first certificate). Years with fewer than 5 sales are left out. Not adjusted for inflation.`;
   $("trend-legend").innerHTML = series.map(s => `<span class="grade"><i style="background:${s.c};border-radius:2px;height:3px;width:14px"></i>${esc(s.name)}</span>`).join("");
-  const narrow = box.clientWidth < 700; // phones: a narrower drawing so the text stays readable
-  const W = narrow ? 520 : 1200, H = narrow ? 320 : 300, ml = 56, mr = 14, mt = 12, mb = 28, iw = W - ml - mr, ih = H - mt - mb;
+  // drawn at the box's own width so the text stays 11px wherever the chart sits (phone, half or full width)
+  const bw = box.clientWidth || 800, narrow = bw < 700;
+  const W = narrow ? 520 : Math.round(bw), H = narrow ? 320 : 300, ml = 56, mr = 14, mt = 12, mb = 28, iw = W - ml - mr, ih = H - mt - mb;
   const vals = series.flatMap(s => s.pts.map(p => p.v).filter(v => v != null));
   box.innerHTML = "";
   const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Average price per square metre by year" }, box);
@@ -1190,8 +1200,10 @@ function section(id, title, summary, body) {
     <summary><span class="asec-ic">${SEC_ICON[id]()}</span><span class="asec-t">${title}</span><span class="asec-s">${summary}</span></summary>
     <div class="asec-b">${body}</div></details>`;
 }
+let areaShown = null;
 function renderArea() {
   const i = state.selected, box = $("area");
+  if (i !== areaShown) { box.scrollTop = 0; areaShown = i; } // a new area starts at its top
   if (i == null) { updateHouses(); box.innerHTML = `<h2>Neighbourhood</h2><p class="empty">Select an area on the map or a dot in the chart.</p>`; return; }
   const a = A[i], g = agg[i];
   const typeCount = [0, 0, 0, 0, 0]; g.idx.forEach(k => typeCount[S.t[k]]++);
