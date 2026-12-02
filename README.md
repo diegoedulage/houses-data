@@ -41,6 +41,7 @@ years that changed.
 | `stop_lines.parquet` | Bus and tram lines serving each stop, with main destinations | DfT Bus Open Data Service, TfGM (GTFS) |
 | `noise/*.png` | Road (`lden_`), rail and aircraft noise map tiles (Lden, 10 m) | Defra Round 4 |
 | `amenities.parquet` | Places in six categories (attractions, services, food & drink, leisure, shopping, healthcare) | OpenStreetMap via Geofabrik |
+| `ground/shrink_swell.parquet` | Clay shrink–swell class per 5 km hexagon | BGS GeoSure 5 km hex grid |
 | `ground/coal_*.wkb` | Coal mining Development High Risk Area and the rest of the Coal Mining Reporting Area (British National Grid) | Coal Authority (Mining Remediation Authority) |
 | `flood/*.png` | Flood risk map tiles: rivers and sea, surface water (10 m) | Environment Agency, NaFRA 2025 |
 
@@ -106,6 +107,12 @@ Development Low Risk Area, which together make the Coal Mining Reporting Area (`
 Each home is in a high risk area (recorded mine entries or shallow workings that may affect the
 surface), elsewhere in the reporting area (low risk), or outside the coalfield. Shown on house
 popups, in the sales table's Ground column, per area, and as a map layer (`site/coal.js`).
+
+Clay shrink–swell: the British Geological Survey's GeoSure 5 km hex grid (shrink–swell layer: low,
+moderate, significant). BGS only offers it through a download form, so download the GeoPackage zip
+from bgs.ac.uk/datasets/bgs-geosure-5-km-hex-grid by hand and save it in `data/raw/ground/`;
+`make_extracts.py ground` keeps the hexagons over the covered areas. It is a 5 km overview, not
+the ground under a home, and the site says so wherever it appears.
 
 Flood risk: the Environment Agency's National Flood Risk Assessment (2025), rivers and sea and
 surface water, read from map tiles (`fetch_flood.py`) at each home's 10 m square (taking the highest band nearby

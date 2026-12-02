@@ -429,7 +429,38 @@ def step_ground():
         u = shapely.union_all([shape(x["geometry"]).buffer(0) for x in feats]).intersection(region).simplify(2)
         (EXT / "ground" / f"coal_{k}.wkb").write_bytes(shapely.to_wkb(u))
         print(f"  ground/coal_{k}.wkb: {len(feats):,} areas, {u.area / 1e6:,.0f} km²")
+    step_clay(region)
     return True
+
+
+def step_clay(region):
+    """BGS GeoSure 5 km hex grid, shrink-swell layer (clay that shrinks and swells with moisture):
+    the hexagons touching the covered areas, with their class (1 Low, 2 Moderate, 3 Significant) and
+    whether BGS flags localised significant spots inside. Hexagons absent from the grid have no
+    susceptibility rating above very low. The GeoPackage comes from BGS's download form (by hand)."""
+    import sqlite3
+    import shapely
+    src = next(iter(sorted((RAW / "ground").glob("**/GB_Hex_5km_GeoSure_All*.gpkg"))), None)
+    zips = sorted((RAW / "ground").glob("GB_Hex_5km_GeoSure_All*.zip"))
+    if src is None and zips:
+        with zipfile.ZipFile(zips[-1]) as z:
+            z.extractall(RAW / "ground" / "bgs_hex")
+        src = next(iter(sorted((RAW / "ground").glob("**/GB_Hex_5km_GeoSure_All*.gpkg"))), None)
+    if src is None:
+        print("  no BGS GeoSure hex grid in data/raw/ground: clay shrink-swell skipped")
+        return
+    con = sqlite3.connect(src)
+    rows = con.execute("select geom, CLASS, Advisory from GB_Hex_5km_GS_ShrinkSwell_v8").fetchall()
+
+    def wkb(blob):  # GeoPackage geometry = 'GP' header (8 bytes + envelope) + standard WKB
+        env = (blob[3] >> 1) & 7
+        return bytes(blob[8 + {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}[env]:])
+    geoms = shapely.from_wkb([wkb(r[0]) for r in rows])
+    keep = shapely.intersects(geoms, region)
+    df = pd.DataFrame({"cls": [int(r[1]) for r in rows], "local": [bool(r[2]) for r in rows],
+                       "wkb": shapely.to_wkb(geoms)})[keep]
+    write(df, "ground/shrink_swell.parquet")
+    print(f"  ground/shrink_swell.parquet: {len(df)} hexagons " + ", ".join(f"class {c}: {n}" for c, n in df.cls.value_counts().sort_index().items()))
 
 
 STEPS = {"lookup": step_lookup, "geo": step_geo, "iod": step_iod, "ppd": step_ppd, "epc": step_epc,

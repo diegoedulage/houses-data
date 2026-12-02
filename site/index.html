@@ -406,7 +406,7 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
     <div class="lbl"><span id="l-transport">Transport on map</span><div class="ms" id="f-transport"></div></div>
     <div class="lbl"><span id="l-noise">Noise map</span><div class="ms" id="f-noise"></div></div>
     <div class="lbl"><span id="l-flood">Flood risk map</span><div class="ms" id="f-flood"></div></div>
-    <div class="lbl"><span id="l-coal">Coal mining map</span><div class="ms" id="f-coal"></div></div>
+    <div class="lbl"><span id="l-coal">Ground stability map</span><div class="ms" id="f-coal"></div></div>
     <div class="lbl"><span id="l-amen">Amenities on map</span><div class="ms" id="f-amen"></div></div>
       </div>
     </details>
@@ -458,7 +458,7 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
     MHCLG English Indices of Deprivation 2025 · MHCLG Energy Performance of Buildings data (floor area, rooms, rating, build period; no EPC addresses are used on this page) ·
     ONS Postcode to OA (2021) to LSOA lookup and LSOA 2021 boundaries · House of Commons Library MSOA Names · OS Open UPRN ·
     DfE Get Information about Schools · DfE Schools, pupils and their characteristics (January 2026) · Ofsted inspection outcomes (31 August 2026) ·
-    DfT NaPTAN · DfT Bus Open Data Service timetables · Metrolink lines: © Transport for Greater Manchester, <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database Licence</a> · Defra strategic noise mapping, Round 4 (2021) · Environment Agency National Flood Risk Assessment (2025) · Coal mining risk areas © Mining Remediation Authority (Coal Authority) · Amenities: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL), via Geofabrik.<br>
+    DfT NaPTAN · DfT Bus Open Data Service timetables · Metrolink lines: © Transport for Greater Manchester, <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database Licence</a> · Defra strategic noise mapping, Round 4 (2021) · Environment Agency National Flood Risk Assessment (2025) · Coal mining risk areas © Mining Remediation Authority (Coal Authority) · Clay shrink–swell: BGS GeoSure 5 km hex grid, contains British Geological Survey materials © UKRI · Amenities: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL), via Geofabrik.<br>
     Contains HM Land Registry data © Crown copyright and database right 2026. This data is licensed under the Open Government Licence v3.0.
     Contains OS data © Crown copyright and database right 2026. Contains Royal Mail data © Royal Mail copyright and database right 2026.
     Source: Office for National Statistics licensed under the Open Government Licence v.3.0.
@@ -658,8 +658,9 @@ F.flood = MultiSelect($("f-flood"), {
 F.flood.set(state.flood, false);
 F.coal = MultiSelect($("f-coal"), {
   labelledBy: "l-coal", empty: "Hidden", onChange: v => { state.coal = v; save(); renderCoal(); updateSummaries(); },
-  groups: [{ options: [{ value: "high", label: "High risk areas" }, { value: "low", label: "Rest of the coal mining reporting area" }] }],
-  summary: v => !v.length ? "Hidden" : v.length === 2 ? "High risk & reporting area" : v[0] === "high" ? "High risk areas" : "Reporting area",
+  groups: [{ label: "Coal mining (Coal Authority)", options: [{ value: "high", label: "High risk areas" }, { value: "low", label: "Rest of the coal mining reporting area" }] },
+           { label: "Clay (British Geological Survey)", options: [{ value: "clay", label: "Shrink–swell clay (5 km areas)" }] }],
+  summary: v => !v.length ? "Hidden" : v.map(x => ({ high: "Coal high risk", low: "Coal reporting area", clay: "Clay" })[x]).join(", "),
 });
 F.coal.set(state.coal, false);
 F.amen = MultiSelect($("f-amen"), {
@@ -703,8 +704,9 @@ const INFO = {
     <p class="note">It's a model, not a measurement. Aircraft noise is only mapped inside Manchester and Liverpool airports' contours, and 2021 flights were below pre-Covid levels.</p>`],
   "l-flood": ["Flood risk map", `<p>The Environment Agency's National Flood Risk Assessment (2025): the chance of flooding each year from rivers and the sea, and from surface water (heavy rain). High is over 3.3% a year, medium 1–3.3%, low 0.1–1%, very low under 0.1%.</p>
     <p class="note">Modelled risk for an area, not for a single building. It doesn't cover groundwater, sewers or burst mains, and insurers use their own data.</p>`],
-  "l-coal": ["Coal mining map", `<p>Where old coal mines may affect the ground, from the Coal Authority (now the Mining Remediation Authority). <b>High risk areas</b> have recorded mine entries (shafts and adits), shallow workings or other features that could cause the surface to subside. The rest of the <b>coal mining reporting area</b> has only deep or no recorded workings: low risk.</p>
-    <p class="note">Anywhere in the reporting area, conveyancers advise a coal mining search (CON29M) before buying; in a high risk area, mortgage lenders and surveyors look closer. It's not a survey of the home itself.</p>`],
+  "l-coal": ["Ground stability map", `<p><b>Coal mining:</b> where old coal mines may affect the ground, from the Coal Authority (now the Mining Remediation Authority). <b>High risk areas</b> have recorded mine entries (shafts and adits), shallow workings or other features that could cause the surface to subside. The rest of the <b>coal mining reporting area</b> has only deep or no recorded workings: low risk.</p>
+    <p class="note">Anywhere in the reporting area, conveyancers advise a coal mining search (CON29M) before buying; in a high risk area, mortgage lenders and surveyors look closer. It's not a survey of the home itself.</p>
+    <p><b>Clay:</b> the British Geological Survey's rating of how likely the ground is to shrink in dry weather and swell when wet, the most common cause of subsidence in England: low, moderate or significant. It's averaged over 5 km hexagons for a national overview, so it describes the wider area, <b>not the ground under a particular home</b>. A survey or the conveyancer's ground stability search looks at the site.</p>`],
   "l-amen": ["Amenities on map", `<p>Places from OpenStreetMap: attractions, everyday services, food and drink, leisure, shopping and healthcare. Click one for opening hours and contact details.</p>
     <p class="note">They appear when you zoom in to street level. OpenStreetMap is edited by volunteers, so coverage and opening hours vary.</p>`],
 };
@@ -1199,7 +1201,8 @@ function renderArea() {
     ${a.railNoisy ? `<div class="note">Rail noise: ${a.railNoisy}% of homes sold are at 55 dB or more</div>` : ""}
     ${a.airNoisy ? `<div class="note">Aircraft noise: ${a.airNoisy}% of homes sold are at 55 dB or more</div>` : ""}
     ${a.flood != null ? `<div class="note">Flood risk: ${a.flood}% of homes sold are at medium or high risk (rivers, sea or surface water)</div>` : ""}
-    ${a.coalArea ? `<div class="note">Coal mining: ${a.coalHigh ? `<b>${a.coalHigh}% of homes sold are in a high risk area</b>; ` : ""}${a.coalArea}% are in the coal mining reporting area</div>` : ""}`)}
+    ${a.coalArea ? `<div class="note">Coal mining: ${a.coalHigh ? `<b>${a.coalHigh}% of homes sold are in a high risk area</b>; ` : ""}${a.coalArea}% are in the coal mining reporting area</div>` : ""}
+    ${a.clay != null ? `<div class="note">Clay shrink–swell (British Geological Survey, 5 km areas): most homes here are in a <b>${CLAY[a.clay].label.toLowerCase()}</b> area</div>` : ""}`)}
     ${section("deprivation", "Deprivation", `IMD decile ${a.imd} of 10 · rank ${a.rank.toLocaleString("en-GB")}`, `
     <div class="deciles">${DOM_ROWS.map(([k, label]) => `<span>${label}</span><span class="dbar" title="Decile ${a[k]}">${Array.from({ length: 10 }, (_, d) => `<i style="${d < a[k] ? `background:${DECILE[a[k] - 1]}` : ""}"></i>`).join("")}<b style="margin-left:4px;width:16px;text-align:right">${a[k]}</b></span>`).join("")}</div>
     <div class="note">Deciles: 1 = most deprived 10% in England</div>`)}
@@ -1215,12 +1218,12 @@ function renderArea() {
   loadAddresses().then(() => {
     if (state.selected !== i) return;
     const rows = g.idx.slice().sort((x, y) => S.d[y] - S.d[x]);
-    $("salelist").innerHTML = rows.length ? `<table><tr><th>Address</th><th>Type</th><th>Tenure</th><th title="Total floor area from the EPC">Size</th><th title="Habitable rooms (bedrooms + living rooms) from the EPC">Rooms</th><th>EPC</th><th>Built</th><th title="Noise at the home (Lden, Defra 2021 modelling): road traffic; rail and aircraft shown when 50 dB or more">Noise</th><th title="Flood risk at the home's location (Environment Agency, 2025)">Flood risk</th><th title="Ground stability at the home: coal mining risk area (Coal Authority)">Ground</th><th>Date</th><th>Price</th><th>£/m²</th></tr>${rows.map(k => `<tr data-k="${k}">
+    $("salelist").innerHTML = rows.length ? `<table><tr><th>Address</th><th>Type</th><th>Tenure</th><th title="Total floor area from the EPC">Size</th><th title="Habitable rooms (bedrooms + living rooms) from the EPC">Rooms</th><th>EPC</th><th>Built</th><th title="Noise at the home (Lden, Defra 2021 modelling): road traffic; rail and aircraft shown when 50 dB or more">Noise</th><th title="Flood risk at the home's location (Environment Agency, 2025)">Flood risk</th><th title="Ground stability: coal mining risk area at the home (Coal Authority) and clay shrink–swell for its 5 km area (British Geological Survey)">Ground</th><th>Date</th><th>Price</th><th>£/m²</th></tr>${rows.map(k => `<tr data-k="${k}">
       <td><a class="addr" href="${mapsUrl(window.GM_ADDR[k])}" target="_blank" rel="noopener" title="Open in Google Maps">${esc(window.GM_ADDR[k])}</a>${svLink(k)}${window.GM_LL && window.GM_LL.lat[k] ? ` <button type="button" class="pin" data-house="${k}" title="Show this house on the map">Map</button>` : ""}${S.n[k] ? " <span class='note'>(new)</span>" : ""}</td><td>${TYPE_NAMES[S.t[k]]}</td><td>${S.l[k] ? "Leasehold" : "Freehold"}</td>
       <td>${S.f[k] ? S.f[k] + " m²" : "–"}</td><td>${S.r[k] || "–"}</td><td>${epcBadge(S.e[k])}</td>
       <td>${S.g[k] >= 0 ? bandLabel(S.g[k]) : "–"}</td><td>${noiseCell(k)}</td><td>${floodText(k) || (window.GM_LL && window.GM_LL.lat[k] ? FLOOD_VERY_LOW : "–")}</td><td>${groundCell(k)}</td>
       <td>${fmtDate(S.d[k])}</td><td>${gbp(S.p[k])}</td><td>${S.f[k] ? gbpN(S.p[k] / S.f[k]) : "–"}</td></tr>`).join("")}</table>
-      <p class="note">Size, rooms, EPC rating and build period come from the home's Energy Performance Certificate; "–" means no certificate could be matched. Rooms are habitable rooms (bedrooms plus living rooms), not bedrooms. Tenure is from the Land Registry; it doesn't say how many years are left on a lease. Flood risk is the Environment Agency's 2025 assessment at the home's 10 m square, from rivers and sea and from surface water (heavy rain); "Very low (outside mapped areas)" means the home is outside every mapped risk zone, which the Environment Agency treats as very low risk (under 0.1% a year) from rivers, sea and surface water; other sources such as groundwater, sewers or burst mains are not covered. Noise is Defra's modelled level for 2021 (Lden: a 24-hour average weighted for evening and night) at the home's 10 m square: road traffic always, and rail (trains and trams) and aircraft when 50 dB or more; 55 dB is the level England reports as significant. Aircraft noise is from 2021, when flights were still below pre-Covid levels. Ground shows whether the home is in the Coal Authority's coal mining reporting area, and whether in a Development High Risk Area (recorded mine entries or shallow workings that may affect the surface); it is not a survey of the home.${unplaced(rows)}</p>` : `<p class="note">No sales match the filters.</p>`;
+      <p class="note">Size, rooms, EPC rating and build period come from the home's Energy Performance Certificate; "–" means no certificate could be matched. Rooms are habitable rooms (bedrooms plus living rooms), not bedrooms. Tenure is from the Land Registry; it doesn't say how many years are left on a lease. Flood risk is the Environment Agency's 2025 assessment at the home's 10 m square, from rivers and sea and from surface water (heavy rain); "Very low (outside mapped areas)" means the home is outside every mapped risk zone, which the Environment Agency treats as very low risk (under 0.1% a year) from rivers, sea and surface water; other sources such as groundwater, sewers or burst mains are not covered. Noise is Defra's modelled level for 2021 (Lden: a 24-hour average weighted for evening and night) at the home's 10 m square: road traffic always, and rail (trains and trams) and aircraft when 50 dB or more; 55 dB is the level England reports as significant. Aircraft noise is from 2021, when flights were still below pre-Covid levels. Ground shows whether the home is in the Coal Authority's coal mining reporting area, and whether in a Development High Risk Area (recorded mine entries or shallow workings that may affect the surface); and the British Geological Survey's clay shrink–swell rating for the surrounding 5 km area (a national overview, not the ground under the home). Neither is a survey of the home.${unplaced(rows)}</p>` : `<p class="note">No sales match the filters.</p>`;
     updateHouses();
     // the explanation goes below the scrolling list, so scrolling stops at the last sale
     const note = $("salelist").querySelector("table") && $("salelist").querySelector(":scope > p.note");
@@ -1254,6 +1257,7 @@ function saleCard(k, withName) {
       ${fact("Aircraft noise", S.za && S.za[k] >= 0 ? noiseChip(S.za[k]) : window.GM_LL && window.GM_LL.lat[k] ? `<span class="note">Outside airport noise contours</span>` : "")}
       ${fact("Flood risk", floodText(k) || (window.GM_LL && window.GM_LL.lat[k] ? FLOOD_VERY_LOW : ""))}
       ${fact("Coal mining", coalText(k, true))}
+      ${fact("Clay", clayText(k, true))}
     </div>
     ${!S.f[k] ? `<div class="note">No Energy Performance Certificate matched, so size, rooms and rating are unknown.</div>` : ""}
   </div>`;
@@ -1849,7 +1853,19 @@ function coalText(k, long) { // only for homes the coalfield touches
   if (c < 1) return "";
   return coalChip(c, long) + (long ? `<div class="note">${c === 2 ? "Recorded mine entries or shallow workings nearby may affect the ground. Ask for a coal mining search (CON29M) and a survey." : "Old workings here are deep or not recorded near the surface. A coal mining search is still advised."}</div>` : "");
 }
-function groundCell(k) { return coalText(k, false) || (S.cm && S.cm[k] === 0 ? `<span class="note">Outside coalfield</span>` : "–"); }
+// clay shrink-swell (BGS GeoSure 5 km hex grid): class per 5 km hexagon, +10 = localised significant spots
+const CLAY = [{ label: "Very low", color: "#f5f3ff" }, { label: "Low", color: "#ddd6fe" }, { label: "Moderate", color: "#a78bfa" }, { label: "Significant", color: "#6d28d9" }];
+const clayChip = c => `<span class="noise"><i style="background:${CLAY[c % 10].color}"></i>${c % 10 >= 2 ? `<b>${CLAY[c % 10].label}</b>` : CLAY[c % 10].label}</span>`;
+function clayText(k, long) {
+  const c = S.cl ? S.cl[k] : -1; if (c < 0) return "";
+  return clayChip(c) + (long ? ` <span class="note">shrink–swell, 5 km area</span>` + (c >= 10 ? `<div class="note">BGS notes spots of significant shrink–swell clay in this 5 km area.</div>` : "")
+    + (c % 10 >= 2 ? `<div class="note">Clay here can shrink in dry summers and swell when wet, a common cause of subsidence. A survey checks the ground under the home.</div>` : "") : "");
+}
+function groundCell(k) {
+  const coalPart = coalText(k, false) || (S.cm && S.cm[k] === 0 ? `<span class="note">Outside coalfield</span>` : "");
+  const clayPart = S.cl && S.cl[k] >= 0 ? `<span class="note">Clay:</span> ${clayChip(S.cl[k])}` : "";
+  return [coalPart, clayPart].filter(Boolean).join("<br>") || "–";
+}
 map.createPane("coal").style.zIndex = 412; // above neighbourhood colours and school zones, below flood and noise
 map.getPane("coal").style.pointerEvents = "none";
 const coalRenderer = L.canvas({ pane: "coal" }); // thousands of shapes: canvas is much lighter than SVG
@@ -1859,16 +1875,31 @@ const loadCoal = () => window.GM_COAL ? Promise.resolve() : (coalLoading ||= loa
 function renderCoal() {
   const want = state.coal, lg = $("clegend");
   lg.hidden = !want.length;
-  lg.innerHTML = `<b>Coal mining (Coal Authority):</b>` + want.map(k => `<span class="noise"><i style="background:${COAL[k].color};opacity:${COAL[k].fill + 0.3}"></i>${COAL[k].label}</span>`).join("")
-    + `<span>High risk: recorded mine entries or shallow workings that may affect the surface. Not a survey of any home.</span>`;
+  const coalWant = want.filter(k => COAL[k]);
+  lg.innerHTML = (coalWant.length ? `<b>Coal mining (Coal Authority):</b>` + coalWant.map(k => `<span class="noise"><i style="background:${COAL[k].color};opacity:${COAL[k].fill + 0.3}"></i>${COAL[k].label}</span>`).join("")
+    + `<span>High risk: recorded mine entries or shallow workings that may affect the surface.</span>` : "")
+    + (want.includes("clay") ? `${coalWant.length ? `<span style="flex-basis:100%;height:0"></span>` : ""}<b>Clay shrink–swell (BGS, 5 km areas):</b>` + CLAY.slice(1).map(c => `<span class="noise"><i style="background:${c.color}"></i>${c.label}</span>`).join("")
+      + `<span>dashed outline: spots of significant clay inside. A national overview, not the ground under a home.</span>` : "");
+  renderClay();
   for (const k of Object.keys(COAL)) if (!want.includes(k) && coalLayers[k] && map.hasLayer(coalLayers[k])) map.removeLayer(coalLayers[k]);
-  if (!want.length) return;
+  if (!coalWant.length) return;
   loadCoal().then(() => {
-    for (const k of state.coal) {
+    for (const k of state.coal.filter(x => COAL[x])) {
       coalLayers[k] ||= L.polygon(window.GM_COAL[k], { renderer: coalRenderer, pane: "coal", color: COAL[k].color, weight: k === "high" ? 0.8 : 0,
         fillColor: COAL[k].color, fillOpacity: COAL[k].fill, interactive: false });
       if (!map.hasLayer(coalLayers[k])) coalLayers[k].addTo(map);
     }
+  });
+}
+let clayLayer = null, clayLoading = null;
+function renderClay() {
+  const on = state.coal.includes("clay");
+  if (!on) { if (clayLayer && map.hasLayer(clayLayer)) map.removeLayer(clayLayer); return; }
+  (window.GM_CLAY ? Promise.resolve() : (clayLoading ||= loadScript("clay.js"))).then(() => {
+    if (!state.coal.includes("clay")) return;
+    clayLayer ||= L.layerGroup(window.GM_CLAY.map(([c, local, ring]) => L.polygon(ring, { pane: "coal", renderer: coalRenderer, interactive: false,
+      color: local ? "#4c1d95" : "#7c3aed", weight: local ? 1.2 : 0.5, dashArray: local ? "4 3" : null, opacity: 0.7, fillColor: CLAY[c].color, fillOpacity: 0.45 })));
+    if (!map.hasLayer(clayLayer)) clayLayer.addTo(map);
   });
 }
 function renderFlood() {
@@ -2209,7 +2240,7 @@ function updateSummaries() {
     state.built.length ? "built " + F.built.label() : "", state.priceMin || state.priceMax ? priceLabel() : "", F.period.label()];
   $("sum-filters").textContent = f.filter(Boolean).join(" · ");
   const sel = $("f-metric"), metric = sel.options[sel.selectedIndex].text.replace(/^\s*↳\s*/, "").replace(/\s*\(.*\)$/, "");
-  const l = ["Colour: " + metric, state.schools.length ? "Schools" : "", state.transport.length ? "Transport" : "", state.noise.length ? "Noise" : "", state.flood.length ? "Flood risk" : "", state.coal.length ? "Coal mining" : "", state.amen.length ? "Amenities" : "", state.zones.length ? "School zones" : ""];
+  const l = ["Colour: " + metric, state.schools.length ? "Schools" : "", state.transport.length ? "Transport" : "", state.noise.length ? "Noise" : "", state.flood.length ? "Flood risk" : "", state.coal.length ? "Ground stability" : "", state.amen.length ? "Amenities" : "", state.zones.length ? "School zones" : ""];
   $("sum-layers").textContent = l.filter(Boolean).join(" · ");
 }
 

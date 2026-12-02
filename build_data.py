@@ -12,6 +12,7 @@ Outputs (site/):
   stops.js       bus, tram and rail stops
   zones.js       nearest-school zones (state primaries and secondaries), loaded when shown
   coal.js        coal mining risk areas (Coal Authority), loaded when shown
+  clay.js        clay shrink-swell 5 km hexagons (BGS GeoSure), loaded when shown
 
 Run:  .venv/bin/python -I build_data.py
 """
@@ -608,6 +609,32 @@ if (EXT / "ground" / "coal_high.wkb").exists():
 else:
     print("No coal mining areas (data/extracts/ground/): run fetch_ground.py, then make_extracts.py ground")
 
+# ---------------------------------------------------------------- clay shrink-swell (BGS GeoSure 5 km hex grid)
+# Generalised for a national overview, NOT for a single site: each home takes its 5 km hexagon's
+# class: 1 Low, 2 Moderate, 3 Significant, 0 = hexagon not in the grid (very low or none), -1 not
+# placed; +10 when BGS flags localised significant spots inside the hexagon. site/clay.js = hexagons.
+clay = np.full(len(sales), -1, dtype=int)
+if (EXT / "ground" / "shrink_swell.parquet").exists():
+    hx = pd.read_parquet(EXT / "ground" / "shrink_swell.parquet")
+    hg = shapely.from_wkb(hx.wkb.to_numpy())
+    placed_k = np.where(np.array(sale_lat) != 0)[0]
+    clay[placed_k] = 0
+    for j, g in enumerate(hg):
+        shapely.prepare(g)
+        inside = placed_k[shapely.contains_xy(g, sx_[placed_k], sy_[placed_k])]
+        clay[inside] = int(hx.cls.iloc[j]) + (10 if hx.local.iloc[j] else 0)
+    hexes = []
+    for j, g in enumerate(hg):
+        poly = max(getattr(g, "geoms", [g]), key=lambda p: p.area)
+        lon, lat = to_wgs.transform(*np.array(poly.exterior.coords).T)
+        hexes.append([int(hx.cls.iloc[j]), int(hx.local.iloc[j]), [[round(b, 4), round(a, 4)] for a, b in zip(lon, lat)]])
+    (OUT / "clay.js").write_text("window.GM_CLAY=" + json.dumps(hexes, separators=(",", ":")) + ";")
+    c = clay[placed_k] % 10
+    print(f"Clay shrink-swell (5 km): placed sales " + ", ".join(f"{n} {(c == k).mean():.0%}" for k, n in
+          enumerate(["not rated", "low", "moderate", "significant"])))
+else:
+    print("No clay shrink-swell hexagons (data/extracts/ground/shrink_swell.parquet): see README")
+
 sales_idx_area = np.array([idx[c] for c in sales.lsoa21cd])
 for i, a in enumerate(areas):
     z = noise[(sales_idx_area == i) & (noise >= 0)]
@@ -616,6 +643,9 @@ for i, a in enumerate(areas):
     if placed.any() and (coal >= 0).any():  # % of placed homes in the coal mining high risk area / reporting area
         a["coalHigh"] = round(float((coal[placed] == 2).mean()) * 100, 1)
         a["coalArea"] = round(float((coal[placed] >= 1).mean()) * 100)
+    if placed.any() and (clay >= 0).any():  # clay shrink-swell class of the area's homes (most common)
+        cl = clay[placed] % 10
+        a["clay"] = int(np.bincount(cl, minlength=4).argmax())
     for key, name in (("zr", "railNoisy"), ("za", "airNoisy")):  # % of placed homes at 55 dB+ (no band = quieter)
         a[name] = round(float((noise_src[key][placed] >= 4).mean()) * 100, 1) if placed.any() else None
     a["flood"] = round(float(((flood_r[placed] >= 2) | (flood_s[placed] >= 2)).mean()) * 100) if placed.any() else None
@@ -648,6 +678,7 @@ data = {
         "g": sales.g.astype(int).tolist(),
         "fr": flood_r.tolist(),              # flood risk from rivers and sea, index into FLOOD_BANDS (-1 = none)
         "fs": flood_s.tolist(),              # flood risk from surface water (-1 = none)
+        "cl": clay.tolist(),                 # clay shrink-swell (5 km hexagon): 0 not rated, 1 low, 2 moderate, 3 significant, +10 localised significant spots
         "cm": coal.tolist(),                 # coal mining: 2 high risk area, 1 reporting area (low risk), 0 outside, -1 unknown
         "zr": noise_src["zr"].tolist(),      # rail noise band (-1 = unknown)
         "za": noise_src["za"].tolist(),      # aircraft noise band (-1 = outside the airports' contours)
