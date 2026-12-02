@@ -281,6 +281,10 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
 .house-pop .hp-top { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
 .house-pop .hp-grid { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin-top: 4px; font-size: 12px; }
 .house-pop .hp-k { color: var(--ink-2); }
+.house-pop .hp-schools { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--grid); }
+.house-pop .hp-schools .grade { font-size: 11px; }
+.school-pop .zone-line:empty { display: none; }
+.school-pop .zone-line { margin-top: 4px; }
 .house-pop .hp-hist { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--grid); font-size: 12px; }
 .house-pop .hp-hist table { width: 100%; border-collapse: collapse; margin: 4px 0; }
 .house-pop .hp-hist td { padding: 2px 4px 2px 0; border-bottom: 1px solid var(--grid); white-space: nowrap; }
@@ -679,7 +683,7 @@ const INFO = {
     <p><b>Location</b> options use all sales in each area: distance to the nearest train or tram stop, and the share of homes at significant noise or flood risk.</p>`],
   "l-schools": ["Schools on map", `<p>State and private schools from the Department for Education's register. Icon colour is the latest Ofsted grade (report-card grades from November 2025 or the older 1–4 grades). Most well-known private schools are inspected by ISI, which publishes no grades.</p>
     <p class="note">Within Level and within Funding, nothing ticked means all; nothing ticked at all hides schools.</p>`],
-  "l-zones": ["Nearest-school zones", `<p>For each state primary or secondary, the homes closer to it in a straight line than to any other school of that type, shaded by its Ofsted grade.</p>
+  "l-zones": ["Nearest-school zones", `<p>Outlines the area around each state primary or secondary that is closer to it in a straight line than to any other school of that type. Hover or tap the map to see which school; click a school to outline its own zone (this works even with the layer hidden).</p>
     <p><b>Not official catchment areas</b>, which aren't published as open data. Councils here mostly allocate places by distance, but the cut-off changes every year, and faith, single-sex and oversubscribed schools use other criteria. Check the council's admissions booklet for the "last distance offered".</p>`],
   "l-transport": ["Transport on map", `<p>Train stations, Metrolink stops and bus stops from the Department for Transport's NaPTAN register. Click a stop for the lines that call there, from bus and tram timetables.</p>
     <p class="note">Bus stops appear only when you zoom in, as there are about 20,000.</p>`],
@@ -1290,6 +1294,7 @@ function housePopup(ks) {
       ? saleCard(newest(ks), false) + (histOf(newest(ks)) ? historyHtml(newest(ks)) : "")
       : ks.slice().sort((a, b) => S.d[b] - S.d[a]).map(k => saleCard(k, building)
           + (histOf(k) ? (building ? `<details class="hp-more"><summary>Price history (${histOf(k).length} sales)</summary>${historyHtml(k)}</details>` : historyHtml(k)) : "")).join("")}</div>
+    ${nearestSchoolsHtml(ks[0])}
     <div style="margin-top:6px"><a href="${mapsUrl(addr)}" target="_blank" rel="noopener">Google Maps ↗</a>${svLink(ks[0])}</div></div>`;
 }
 // House icons: every sale matching the filters in the selected neighbourhoods (search box), plus the
@@ -1685,6 +1690,7 @@ function schoolPopup(s) {
   return `<div class="school-pop" style="max-height:${popupMaxH()}px"><b>${esc(s.name)}</b>${sectorTag(s)}<div class="note">${esc(s.type)}</div><div class="note">${facts}</div>
     <div style="margin:6px 0 2px">${gradeHtml(s)}</div>
     <div class="note">${inspWhen}</div>
+    <div class="note zone-line" data-zone-line="${SC.indexOf(s)}"></div>
     ${pupilsHtml(s)}
     <div class="psecs">
       ${popSec("inspection", "Inspection details", s.grades.length ? `${s.grades.length} areas graded` : "", inspBody)}
@@ -2005,7 +2011,7 @@ function showZone(latlng) {
   if (!best) { zoneAt = null; zoneHi.clearLayers(); zoneInfo.getContainer().hidden = true; return; }
   if (zoneAt === best) return;
   zoneAt = best; zoneHi.clearLayers();
-  L.polygon(best[2], { pane: "zones", fill: false, color: "#111", weight: 3, interactive: false }).addTo(zoneHi);
+  L.polygon(best[2], { pane: "zones", fill: false, color: "#111", weight: 3, dashArray: "7 5", interactive: false }).addTo(zoneHi); // dashed: not a neighbourhood outline
   const c = zoneInfo.getContainer(); c.hidden = false; c.innerHTML = zoneHtml(best);
 }
 let zoneRaf = 0, zoneLL = null; // once per frame, for the latest pointer position
@@ -2018,16 +2024,68 @@ function renderZones() {
   if (!ph) { if (zoneInfo._map) zoneInfo.remove(); return; }
   if (!zoneInfo._map) zoneInfo.setPosition(compact() ? "topright" : "bottomleft").addTo(map);
   zoneInfo.getContainer().hidden = true;
-  lg.innerHTML = `<b>Nearest-school zones (state ${ph === "P" ? "primaries" : "secondaries"}):</b><span>the homes closer to each school than to any other, shaded by its Ofsted grade.</span>
+  lg.innerHTML = `<b>Nearest-school zones (state ${ph === "P" ? "primaries" : "secondaries"}):</b><span>each outline is the area closer to one school than to any other. Hover or tap the map to see which school, or click a school to outline its zone.</span>
     <span><b>Not official catchment areas</b>: councils here mostly allocate by distance, but the cut-off changes every year and faith, single-sex and oversubscribed schools differ. Check the council's admissions booklet for the "last distance offered".</span>
-    <span>Left out: ${ph === "P" ? "junior-only schools (they admit from linked infant schools)" : "selective grammar schools and 14–19 schools"}. Hover or tap the map to see the zone.</span>`;
+    <span>Left out: ${ph === "P" ? "junior-only schools (they admit from linked infant schools)" : "selective grammar schools and 14–19 schools"}.</span>`;
   loadZones().then(() => {
     if (state.zones[0] !== ph) return;
     for (const z of window.GM_ZONES[ph]) {
-      const p = L.polygon(z[2], { pane: "zones", color: "#3d3c38", weight: 1, opacity: 0.7, fillColor: GRADE[SC[z[0]].cat].color, fillOpacity: 0.22, interactive: false });
+      // outlines only: the neighbourhood colours keep one meaning; the grade is on the school icons
+      const p = L.polygon(z[2], { pane: "zones", fill: false, color: "#2b2a27", weight: 1.3, opacity: 0.75, interactive: false });
       zonePolys[z[0]] = p; zoneLayer.addLayer(p);
     }
   });
+}
+// A clicked state school's own zone, outlined whether or not the zones layer is on
+const schoolZoneLayer = L.layerGroup().addTo(map);
+// the same schools the build draws zones for (see build_data.py)
+const zoneEligible = s => s.sector === "State" && (s.phase === "P" || s.phase === "S") && s.admissions !== "Selective"
+  && !!s.ages && +s.ages.split("-")[0] <= (s.phase === "P" ? 5 : 11);
+const zoneOf = j => { const Z = window.GM_ZONES, s = SC[j]; return Z && Z[s.phase] ? Z[s.phase].find(z => z[0] === j) || null : null; };
+const zoneSize = z => z[1] >= 100 ? (z[1] / 100).toFixed(1) + " km²" : z[1] + " ha";
+function zoneLineText(j) {
+  const s = SC[j];
+  if (s.sector !== "State") return "No nearest-school zone: private schools don't admit by distance.";
+  if (s.admissions === "Selective") return "No nearest-school zone: a selective school, admitting by entrance test.";
+  if (s.phase === "P" && s.ages && +s.ages.split("-")[0] > 5) return "No nearest-school zone: a junior school, admitting from linked infant schools.";
+  if (!zoneEligible(s)) return "No nearest-school zone: it doesn't admit at the usual age.";
+  const z = zoneOf(j);
+  return z ? `<b>Nearest-school zone: ${zoneSize(z)}</b>, outlined on the map (until you click the map): the homes closer to this school than to any other state ${s.phase === "P" ? "primary" : "secondary"}. Not an official catchment area.`
+    : "No zone drawn: the school is outside the covered areas.";
+}
+function fillZoneLine(root, popup) {
+  const el = root.querySelector("[data-zone-line]"); if (!el) return;
+  const j = +el.dataset.zoneLine;
+  loadZones().then(() => {
+    el.innerHTML = zoneLineText(j);
+    if (popup && popup.isOpen() && popup._updateLayout) { popup._updateLayout(); popup._updatePosition(); }
+  });
+}
+schoolMarkers.forEach((m, j) => {
+  m.on("popupopen", () => {
+    schoolZoneLayer.clearLayers();
+    if (!zoneEligible(SC[j])) return;
+    loadZones().then(() => {
+      const z = zoneOf(j); if (!z || !m.isPopupOpen()) return;
+      L.polygon(z[2], { pane: "zones", color: "#111", weight: 3, dashArray: "7 5", fillColor: "#111", fillOpacity: 0.1, interactive: false }).addTo(schoolZoneLayer);
+    });
+  });
+});
+// the outline stays after the popup closes (the popup often covers the zone) until the next map click
+map.on("click", () => schoolZoneLayer.clearLayers());
+// Nearest state primary and secondary to a home (straight line), for house popups; same schools as the zones
+function nearestSchoolsHtml(k) {
+  const ll = llOf(k); if (!ll) return "";
+  const cos = Math.cos(ll[0] * Math.PI / 180), best = {};
+  SC.forEach((s, j) => {
+    if (!zoneEligible(s)) return;
+    const dx = (s.lon - ll[1]) * cos, dy = s.lat - ll[0], d = Math.sqrt(dx * dx + dy * dy) * 111320;
+    if (!best[s.phase] || d < best[s.phase][1]) best[s.phase] = [j, d];
+  });
+  const row = (ph, label) => { if (!best[ph]) return ""; const [j, d] = best[ph], s = SC[j];
+    return `<span class="hp-k">${label}</span><span><a href="#" data-school="${j}">${esc(s.name)}</a> <span class="note">${km(d)}</span><br>${gradeHtml(s)}</span>`; };
+  return `<div class="hp-schools"><div class="hp-grid">${row("P", "Primary")}${row("S", "Secondary")}</div>
+    <div class="note">Nearest state schools in a straight line, not catchment areas. Faith, single-sex and selective schools admit differently.</div></div>`;
 }
 // nearest everyday places for the area panel (computed in the build; names load with amenities.js)
 const NEAR_LABEL = { "Supermarket": "supermarket", "GP surgery": "GP", "Pharmacy": "pharmacy", "Dentist": "dentist", "Park": "park", "Playground": "playground" };
@@ -2063,7 +2121,8 @@ map.on("popupopen", e => { openPopup = e.popup; });
 map.on("popupclose", e => { if (openPopup === e.popup) openPopup = null; });
 map.on("popupopen", e => {
   const content = e.popup.getElement().querySelector(".leaflet-popup-content");
-  if (compact()) { showSheet(content.innerHTML); fillNear($("sheet-body")); fillLines($("sheet-body")); } else { fillNear(content); fillLines(content); }
+  if (compact()) { showSheet(content.innerHTML); fillNear($("sheet-body")); fillLines($("sheet-body")); fillZoneLine($("sheet-body")); }
+  else { fillNear(content); fillLines(content); fillZoneLine(content, e.popup); }
 });
 map.on("popupclose", () => { if (compact()) hideSheet(); });
 $("sheet-close").addEventListener("click", () => { map.closePopup(); hideSheet(); });

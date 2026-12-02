@@ -83,7 +83,8 @@ areas closer to it in a straight line than to any other school of that phase (a 
 built in `build_data.py` with shapely into `site/zones.js`). Official catchment areas are not
 published as open data: most councils here allocate places by distance, and the cut-off changes
 every year. Junior-only schools, selective grammar schools and 14–19 schools are left out;
-faith and single-sex schools are kept but flagged, since they often admit by other criteria.
+faith and single-sex schools are kept but flagged, since they often admit by other criteria. Drawn as outlines; clicking a
+school outlines its own zone, and house popups list the nearest state primary and secondary.
 
 Floor area, rooms, EPC rating and build period come from Energy Performance Certificates. A
 sale is matched to a certificate with the same postcode and the same house/flat numbers (or
