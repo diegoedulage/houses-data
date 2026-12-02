@@ -226,6 +226,253 @@ def step_schools():
     return True
 
 
+COMMUTE_DATE = "20261208"   # a normal Tuesday inside the timetable's validity (no bank holiday or school break)
+COMMUTE_ARRIVE = 9 * 3600  # arrive in Manchester city centre by 09:00
+CITY_CENTRE = [(53.4781, -2.2441), (53.4809, -2.2370), (53.4836, -2.2443)]  # St Peter's Sq, Piccadilly Gdns, Market St / Exchange Sq
+WALK = 4.8 / 3.6 / 1.25    # metres per second, straight line (4.8 km/h along streets ~25% longer than the crow flies)
+
+
+def step_commute():
+    """Time to Manchester city centre by bus and tram (Metrolink), and how often they run nearby,
+    for each neighbourhood (LSOA), from the Bus Open Data Service North West timetable (all buses and
+    Metrolink). Trains are NOT included: National Rail timetables are not published as open GTFS.
+
+    Commute: on COMMUTE_DATE, the latest time you can leave the neighbourhood's centre and still be
+    within 500 m of St Peter's Square, Piccadilly Gardens or Exchange Square by 09:00 (reverse
+    connection scan; walking at 4.8 km/h to, from and between stops up to 1 km / 400 m). Minutes =
+    09:00 minus that time, so it includes walking and transfers but not waiting at the first stop.
+    Frequency: buses and trams leaving stops within 400 m of the centre between 07:00 and 09:00, per hour."""
+    bods = RAW / "gtfs" / "bods_north_west.zip"
+    if not bods.exists():
+        return False
+    to_bng = Transformer.from_crs(4326, 27700, always_xy=True)
+    geo = json.loads((EXT / "lsoa_2021.geojson").read_text())
+    codes, cx, cy = [], [], []
+    for f in geo["features"]:
+        g = f["geometry"]
+        poly = max(([g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]), key=lambda p: len(p[0]))
+        x, y = to_bng.transform(*np.array(poly[0]).T)
+        a = x[:-1] * y[1:] - x[1:] * y[:-1]
+        codes.append(f["properties"]["LSOA21CD"])
+        cx.append(((x[:-1] + x[1:]) * a).sum() / (3 * a.sum()))
+        cy.append(((y[:-1] + y[1:]) * a).sum() / (3 * a.sum()))
+    cx, cy = np.array(cx), np.array(cy)
+    pad = 25_000
+    box = (cx.min() - pad, cx.max() + pad, cy.min() - pad, cy.max() + pad)
+
+    def hms(t):
+        h, m, sec = t.str.split(":", expand=True).astype(int).values.T
+        return h * 3600 + m * 60 + sec
+
+    with zipfile.ZipFile(bods) as z:
+        stops = pd.read_csv(z.open("stops.txt"), dtype={"stop_id": str}, usecols=["stop_id", "stop_lat", "stop_lon"])
+        sx, sy = to_bng.transform(stops.stop_lon.values, stops.stop_lat.values)
+        stops["x"], stops["y"] = sx, sy
+        stops = stops[(stops.x > box[0]) & (stops.x < box[1]) & (stops.y > box[2]) & (stops.y < box[3])].reset_index(drop=True)
+        sidx = {s: i for i, s in enumerate(stops.stop_id)}
+        # services running on the day
+        cal = pd.read_csv(z.open("calendar.txt"), dtype=str)
+        dow = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"][
+            pd.Timestamp(COMMUTE_DATE).dayofweek]
+        on = set(cal.service_id[(cal[dow] == "1") & (cal.start_date <= COMMUTE_DATE) & (cal.end_date >= COMMUTE_DATE)])
+        cd = pd.read_csv(z.open("calendar_dates.txt"), dtype=str)
+        cd = cd[cd.date == COMMUTE_DATE]
+        on |= set(cd.service_id[cd.exception_type == "1"])
+        on -= set(cd.service_id[cd.exception_type == "2"])
+        routes = pd.read_csv(z.open("routes.txt"), dtype=str, usecols=["route_id", "route_type"])
+        trips = pd.read_csv(z.open("trips.txt"), dtype=str, usecols=["route_id", "service_id", "trip_id"])
+        trips = trips[trips.service_id.isin(on)].merge(routes, on="route_id")
+        trips = trips[trips.route_type.isin(["0", "3"])]  # tram and bus (not coaches or ferries)
+        tmode = dict(zip(trips.trip_id, trips.route_type))
+        parts = []
+        for c in pd.read_csv(z.open("stop_times.txt"), dtype=str, chunksize=4_000_000,
+                             usecols=["trip_id", "arrival_time", "departure_time", "stop_id", "stop_sequence"]):
+            c = c[c.trip_id.isin(tmode.keys()) & c.stop_id.isin(sidx.keys())]
+            parts.append(c)
+    st = pd.concat(parts)
+    st["arr"], st["dep"] = hms(st.arrival_time), hms(st.departure_time)
+    st = st[(st.dep >= 5 * 3600) & (st.arr <= COMMUTE_ARRIVE + 600)]
+    st["s"] = st.stop_id.map(sidx)
+    st["seq"] = st.stop_sequence.astype(int)
+    st = st.sort_values(["trip_id", "seq"])
+    # connections: consecutive stops of the same trip
+    same = st.trip_id.values[1:] == st.trip_id.values[:-1]
+    con = pd.DataFrame({"trip": st.trip_id.values[:-1][same], "a": st.s.values[:-1][same], "b": st.s.values[1:][same],
+                        "td": st.dep.values[:-1][same], "ta": st.arr.values[1:][same]})
+    con = con[con.ta <= COMMUTE_ARRIVE].sort_values("td", ascending=False)
+    trip_id = {t: i for i, t in enumerate(con.trip.unique())}
+    ctrip = con.trip.map(trip_id).values
+    ca, cb, ctd, cta = con.a.values, con.b.values, con.td.values, con.ta.values
+    print(f"  {len(con):,} bus/tram connections before 09:00 on {COMMUTE_DATE}, {len(stops):,} stops")
+
+    # footpaths between stops within 400 m (grid hashing)
+    X, Y = stops.x.values, stops.y.values
+    cell = {}
+    for i, (x, y) in enumerate(zip((X // 400).astype(int), (Y // 400).astype(int))):
+        cell.setdefault((x, y), []).append(i)
+    nbr = [[] for _ in range(len(stops))]
+    for (gx, gy), ids in cell.items():
+        cand = [j for dx in (-1, 0, 1) for dy in (-1, 0, 1) for j in cell.get((gx + dx, gy + dy), [])]
+        cand = np.array(cand)
+        for i in ids:
+            d = np.hypot(X[cand] - X[i], Y[cand] - Y[i])
+            m = (d <= 400) & (cand != i)
+            nbr[i] = list(zip(cand[m].tolist(), (d[m] / WALK).astype(int).tolist()))
+
+    # reverse connection scan: L[s] = latest time you can be at stop s and still arrive by 09:00
+    NEG = -10 ** 9
+    L = np.full(len(stops), NEG, dtype=np.int64)
+    for lat, lon in CITY_CENTRE:
+        tx, ty = to_bng.transform(lon, lat)
+        d = np.hypot(X - tx, Y - ty)
+        for i in np.where(d <= 500)[0]:
+            L[i] = max(L[i], COMMUTE_ARRIVE - int(d[i] / WALK))
+    for i in np.where(L > NEG)[0]:
+        for j, w in nbr[i]:
+            L[j] = max(L[j], L[i] - w)
+    reach = np.zeros(len(trip_id), dtype=bool)
+    for k in range(len(con)):
+        t = ctrip[k]
+        if reach[t] or cta[k] <= L[cb[k]] - 60 * (L[cb[k]] < COMMUTE_ARRIVE - 1200):  # 1 min to change, except near the end
+            reach[t] = True
+            a, td = ca[k], ctd[k]
+            if td > L[a]:
+                L[a] = td
+                for j, w in nbr[a]:
+                    if td - w > L[j]:
+                        L[j] = td - w
+
+    # each neighbourhood: walk up to 1 km to a stop
+    stops_xy = np.column_stack([X, Y])
+    best = np.full(len(codes), np.nan)
+    freq = np.zeros(len(codes))
+    nearby = st[(st.dep >= 7 * 3600) & (st.dep < 9 * 3600)].groupby("s").trip_id.nunique()
+    dep_count = np.zeros(len(stops))
+    dep_count[nearby.index.values] = nearby.values
+    for k, (x, y) in enumerate(zip(cx, cy)):
+        d = np.hypot(X - x, Y - y)
+        m = d <= 1000
+        if m.any():
+            lt = (L[m] - d[m] / WALK).max()
+            if lt > NEG / 2:
+                best[k] = (COMMUTE_ARRIVE - lt) / 60
+        for lat, lon in CITY_CENTRE:  # in the city centre itself: walking may be quickest
+            tx, ty = to_bng.transform(lon, lat)
+            walk = np.hypot(x - tx, y - ty) / WALK / 60
+            if walk <= 30:
+                best[k] = np.nanmin([best[k], walk])
+        freq[k] = dep_count[d <= 400].sum() / 2
+    out = pd.DataFrame({"lsoa21cd": codes, "commute_min": pd.Series(np.round(best)).astype("Int64"), "pt_per_hour": np.round(freq).astype(int)})
+    write(out, "commute.parquet")
+    print(f"  median {out.commute_min.median():.0f} min to the city centre by bus/tram; "
+          f"{out.commute_min.isna().sum()} areas with no bus/tram route arriving by 09:00")
+    return True
+
+
+# crime headings kept from the ONS tables (rates per 1,000 people; residential burglary per 1,000 households)
+CRIME_ONS = {"total": "Total recorded crime", "violence": "Violence against the person", "sexual": "Sexual offences",
+             "robbery": "Robbery", "burglary": "Residential burglary (per 1,000 household)", "vehicle": "Vehicle offences",
+             "theft": "Theft offences", "damage": "Criminal damage and arson", "drugs": "Drug offences",
+             "publicorder": "Public order offences"}
+
+
+def step_crime():
+    """Crime. Two sources, because Greater Manchester Police has not published street-level crime to
+    police.uk since 2019:
+      police.uk bulk archive (36 months, all forces; download_data.sh): Cheshire Constabulary's
+        street-level crimes and anti-social behaviour, counted per neighbourhood (LSOA), month and type.
+      ONS Crime in England and Wales, police force area tables (Table C4): recorded crime per 1,000
+        people by council (Community Safety Partnership) and type for the latest year, plus England.
+    Census 2021 population per LSOA (Nomis TS001) is kept for neighbourhood rates."""
+    d = RAW / "crime"
+    zips = sorted(d.glob("police_*.zip"))
+    xls = sorted(d.glob("pfa_tables_*.xlsx"))
+    if not zips or not xls:
+        return False
+    import openpyxl
+    lsoas = set(pd.read_parquet(EXT / "postcodes.parquet", columns=["lsoa21cd"]).lsoa21cd)
+    parts = []
+    with zipfile.ZipFile(zips[-1]) as z:
+        for n in sorted(n for n in z.namelist() if n.endswith("-cheshire-street.csv")):
+            c = pd.read_csv(z.open(n), usecols=["Month", "LSOA code", "Crime type"], dtype=str)
+            c = c[c["LSOA code"].isin(lsoas)]
+            parts.append(c.groupby(["LSOA code", "Month", "Crime type"]).size().rename("n").reset_index())
+    pc = pd.concat(parts).rename(columns={"LSOA code": "lsoa21cd", "Month": "month", "Crime type": "type"})
+    write(pc, "crime/police_uk_lsoa_month.parquet")
+    print(f"  police.uk: {pc.n.sum():,} Cheshire crimes and ASB, {pc.month.min()} to {pc.month.max()}, {pc.lsoa21cd.nunique():,} areas")
+
+    wb = openpyxl.load_workbook(xls[-1], read_only=True)
+    rows = list(wb["Table C4"].iter_rows(values_only=True))
+    head = next(i for i, r in enumerate(rows) if r and r[0] == "Police Force Area code")
+    cols = [str(x).replace("\n", " ") for x in rows[head]]
+    pick = {k: next(i for i, c in enumerate(cols) if c.startswith(v)) for k, v in CRIME_ONS.items()}
+    lad_i = cols.index("Local Authority code")
+    rates = {}
+    for r in rows[head + 1:]:
+        if r and r[lad_i] in LADS:
+            rates[r[lad_i]] = {k: round(float(r[i]), 1) for k, i in pick.items()}
+    rows3 = list(wb["Table P3"].iter_rows(values_only=True))
+    h3 = next(i for i, r in enumerate(rows3) if r and r[0] == "Area Code")
+    c3 = [str(x).replace("\n", " ") for x in rows3[h3]]
+    eng = next(r for r in rows3[h3 + 1:] if r and r[0] == "E92000001")
+    p3 = {**CRIME_ONS, "burglary": "Residential burglary (households)"}  # same measures, worded differently in P3
+    rates["england"] = {k: round(float(eng[next(i for i, c in enumerate(c3) if c.startswith(v))]), 1) for k, v in p3.items()}
+    period = next((str(r[0]) for r in rows[:head] if r and r[0] and "year ending" in str(r[0]).lower()), "")
+    m = re.search(r"year ending \w+ \d{4}", str(rows[0][0]) + " " + period, re.I)
+    rates["_period"] = m.group(0) if m else xls[-1].stem
+    (EXT / "crime" / "council_rates.json").write_text(json.dumps(rates, indent=1))
+    print(f"  ONS council rates ({rates['_period']}): {len(rates) - 2} councils; England total {rates['england']['total']} per 1,000")
+
+    pop = sorted((RAW / "census2021").glob("ts001.zip"))
+    if pop:
+        with zipfile.ZipFile(pop[0]) as z:
+            t = pd.read_csv(z.open("census2021-ts001-lsoa.csv"))
+        code = next(c for c in t.columns if "code" in c.lower())
+        tot = next(c for c in t.columns if "total" in c.lower())
+        t = t[t[code].isin(lsoas)][[code, tot]].set_axis(["lsoa21cd", "population"], axis=1)
+        write(t, "population.parquet")
+    return True
+
+
+def step_performance():
+    """DfE school results (Explore Education Statistics, institution level; download_data.sh):
+    KS2 2024/25 (end of primary): % meeting the expected standard and the higher standard in reading,
+    writing and maths; KS4 latest year (GCSE): Attainment 8 and % grade 5+ / 4+ in English and maths
+    (Progress 8 when published). Kept for the covered schools, plus England averages of state-funded
+    mainstream schools (pupil-weighted for KS4, mean of schools for KS2) for comparison."""
+    d = RAW / "performance"
+    if not (d / "ks2_institution.csv").exists() or not (d / "ks4_institution.csv").exists():
+        return False
+    urns = set(pd.read_parquet(EXT / "schools" / "gias.parquet", columns=["URN"]).URN.astype(str))
+    num = lambda s: pd.to_numeric(s, errors="coerce")  # "c", "z", "x" = suppressed or not applicable
+    k2 = pd.read_csv(d / "ks2_institution.csv", dtype=str, usecols=["time_period", "school_urn", "breakdown_topic", "subject",
+                                                                      "expected_standard_pupil_percent", "higher_standard_pupil_percent"])
+    k2 = k2[(k2.breakdown_topic == "All pupils") & (k2.subject == "Reading, writing and maths")]
+    y2 = k2.time_period.max()
+    k2 = k2[k2.time_period == y2]
+    ks2 = pd.DataFrame({"urn": k2.school_urn, "ks2_exp": num(k2.expected_standard_pupil_percent),
+                        "ks2_high": num(k2.higher_standard_pupil_percent)})
+    k4 = pd.read_csv(d / "ks4_institution.csv", dtype=str)
+    k4 = k4[k4.breakdown_topic == "Total"]
+    y4 = k4.time_period.max()
+    k4 = k4[k4.time_period == y4]
+    state4 = ~k4.establishment_type_group.str.contains("Independent|special|Non-maintained|14-16", case=False, na=False)
+    ks4 = pd.DataFrame({"urn": k4.school_urn, "a8": num(k4.attainment8_average), "em95": num(k4.engmath_95_percent),
+                        "em94": num(k4.engmath_94_percent), "p8": num(k4.progress8_average), "ks4_pupils": num(k4.pupil_count)})
+    w = ks4[state4.values & ks4.a8.notna().values]
+    nat = {"ks2_year": f"{y2[:4]}/{y2[4:]}", "ks4_year": f"{y4[:4]}/{y4[4:]}", "ks4_version": k4.version.iloc[0],
+           "ks2_exp": round(float(ks2.ks2_exp.mean()), 1), "ks2_high": round(float(ks2.ks2_high.mean()), 1),
+           "a8": round(float((w.a8 * w.ks4_pupils).sum() / w.ks4_pupils.sum()), 1),
+           "em95": round(float((w.em95 * w.ks4_pupils).sum() / w.ks4_pupils.sum()), 1),
+           "em94": round(float((w.em94 * w.ks4_pupils).sum() / w.ks4_pupils.sum()), 1)}
+    out = ks2.merge(ks4, on="urn", how="outer")
+    out = out[out.urn.isin(urns)]
+    write(out, "schools/performance.parquet")
+    (EXT / "schools" / "performance_england.json").write_text(json.dumps(nat, indent=1))
+    print(f"  England: {nat}")
+    return True
+
+
 def step_census():
     """DfE school census: ethnicity, free school meals, first language, totals and girls/boys per school."""
     f = next((RAW / "schools").glob("census_school_level_*.csv*"), None)
@@ -465,7 +712,9 @@ def step_clay(region):
 
 STEPS = {"lookup": step_lookup, "geo": step_geo, "iod": step_iod, "ppd": step_ppd, "epc": step_epc,
          "uprn": step_uprn, "schools": step_schools, "census": step_census, "naptan": step_naptan, "lines": step_lines,
-         "noise": step_noise, "flood": step_flood, "amenities": step_amenities, "ground": step_ground}
+         "noise": step_noise, "flood": step_flood, "amenities": step_amenities, "ground": step_ground,
+         "performance": step_performance, "commute": step_commute,
+         "crime": step_crime}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

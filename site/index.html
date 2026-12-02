@@ -261,6 +261,8 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
 .statbar .avg, .avg-key { position: absolute; top: -3px; width: 2px; height: 14px; margin-left: -1px; background: var(--ink); border-radius: 1px; }
 .avg-key { position: relative; display: inline-block; top: 2px; margin: 0 4px 0 2px; }
 .stat-key { font-size: 11px; }
+.results { padding-bottom: 6px; border-bottom: 1px solid var(--grid); }
+.res-h { font-size: 12px; font-weight: 600; }
 .stats .sexbar { height: 8px; }
 .sexbar-row { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; font-size: 12px; margin-top: 6px; }
 .sexbar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--grid); min-width: 60px; }
@@ -405,6 +407,8 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
           <option value="airNoisy">Aircraft noise: homes at 55 dB or more</option>
           <option value="flood">Flood risk: homes at medium or high risk</option>
           <option value="coalHigh">Coal mining: homes in a high risk area</option>
+          <option value="commute">Bus/tram time to Manchester city centre</option>
+          <option value="crimeRate">Crime per 1,000 residents (Cheshire only)</option>
         </optgroup>
       </select></label>
     <div class="lbl"><span id="l-schools">Schools on map</span><div class="ms" id="f-schools"></div></div>
@@ -464,7 +468,7 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
     MHCLG English Indices of Deprivation 2025 · MHCLG Energy Performance of Buildings data (floor area, rooms, rating, build period; no EPC addresses are used on this page) ·
     ONS Postcode to OA (2021) to LSOA lookup and LSOA 2021 boundaries · House of Commons Library MSOA Names · OS Open UPRN ·
     DfE Get Information about Schools · DfE Schools, pupils and their characteristics (January 2026) · Ofsted inspection outcomes (31 August 2026) ·
-    DfT NaPTAN · DfT Bus Open Data Service timetables · Metrolink lines: © Transport for Greater Manchester, <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database Licence</a> · Defra strategic noise mapping, Round 4 (2021) · Environment Agency National Flood Risk Assessment (2025) · Coal mining risk areas © Mining Remediation Authority (Coal Authority) · Clay shrink–swell: BGS GeoSure 5 km hex grid, contains British Geological Survey materials © UKRI · Amenities: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL), via Geofabrik.<br>
+    DfT NaPTAN · DfT Bus Open Data Service timetables · Metrolink lines: © Transport for Greater Manchester, <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database Licence</a> · Defra strategic noise mapping, Round 4 (2021) · Environment Agency National Flood Risk Assessment (2025) · Coal mining risk areas © Mining Remediation Authority (Coal Authority) · Clay shrink–swell: BGS GeoSure 5 km hex grid, contains British Geological Survey materials © UKRI · DfE school results (Explore Education Statistics) · Crime: police.uk (Cheshire Constabulary) and ONS Crime in England and Wales · Census 2021 population (ONS, Nomis) · Amenities: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL), via Geofabrik.<br>
     Contains HM Land Registry data © Crown copyright and database right 2026. This data is licensed under the Open Government Licence v3.0.
     Contains OS data © Crown copyright and database right 2026. Contains Royal Mail data © Royal Mail copyright and database right 2026.
     Source: Office for National Statistics licensed under the Open Government Licence v.3.0.
@@ -707,7 +711,7 @@ const INFO = {
   "l-price": ["Price", `<p>The price paid, as registered with HM Land Registry. Only standard sales at full market value are included, so repossessions, transfers and sales to companies are left out.</p>`],
   "l-period": ["Period", `<p>When the sale completed. New sales take a few weeks to months to appear in Land Registry data, so the latest months are incomplete. Pick several periods to combine them.</p>`],
   "l-metric": ["Colour map by", `<p>What the neighbourhood colours show. <b>House prices</b> are medians of the sales that match your filters (areas with no matching sales are blank). <b>Deprivation</b> is the English Indices of Deprivation 2025, in deciles: 1 is the most deprived 10% of areas in England, 10 the least. Indented options are the parts the overall index is made of, with their weight.</p>
-    <p><b>Location</b> options use all sales in each area: distance to the nearest train or tram stop, and the share of homes at significant noise or flood risk.</p>`],
+    <p><b>Location</b> options use all sales in each area: distance to the nearest train or tram stop, the share of homes at significant noise or flood risk, bus/tram time to Manchester city centre (trains not included), and crime per resident (Cheshire only: Greater Manchester Police doesn't publish neighbourhood crime).</p>`],
   "l-schools": ["Schools on map", `<p>State and private schools from the Department for Education's register. Icon colour is the latest Ofsted grade (report-card grades from November 2025 or the older 1–4 grades). Most well-known private schools are inspected by ISI, which publishes no grades.</p>
     <p class="note">Within Level and within Funding, nothing ticked means all; nothing ticked at all hides schools.</p>`],
   "l-zones": ["Nearest-school zones", `<p>Outlines the area around each state primary or secondary that is closer to it in a straight line than to any other school of that type. Hover or tap the map to see which school; click a school to outline its own zone (this works even with the layer hidden).</p>
@@ -938,6 +942,8 @@ const VALUE = {
   price: { label: "Median sold price", get: g => g.median, short: gbpK, long: gbp, round: 5000 },
   ppm: { label: "Median price per m²", get: g => g.ppmMed, short: gbpN, long: v => v == null ? "–" : gbpN(v) + "/m²", round: 50 },
   flood: { label: "Homes sold at medium or high flood risk", get: (g, a) => a.flood, short: v => Math.round(v) + "%", long: v => v == null ? "–" : v + "%", round: 5 },
+  commute: { label: "Bus/tram time to Manchester city centre", get: (g, a) => a.cc, short: v => Math.round(v) + " min", long: v => v == null ? "–" : v + " min", round: 5 },
+  crimeRate: { label: "Crimes per 1,000 residents", get: (g, a) => a.cr ? a.cr.rate : null, short: v => Math.round(v), long: v => v == null ? "–" : v + " per 1,000", round: 5 },
   coalHigh: { label: "Homes sold in a coal mining high risk area", get: (g, a) => a.coalHigh, short: v => Math.round(v) + "%", long: v => v == null ? "–" : v + "%", round: 1 },
   noisy: { label: "Homes sold at 55 dB+ road noise", get: (g, a) => a.noisy, short: v => Math.round(v) + "%", long: v => v == null ? "–" : v + "%", round: 5 },
   railNoisy: { label: "Homes sold at 55 dB+ rail noise", get: (g, a) => a.railNoisy, short: v => Math.round(v) + "%", long: v => v == null ? "–" : v + "%", round: 1 },
@@ -963,7 +969,7 @@ function styleLayer(layer) {
     weight: sel ? 2.5 : 0.4, color: sel ? css("--ink") : css("--surface") });
   if (sel) layer.bringToFront();
 }
-const METRIC_LABEL = { coalHigh: "Share of homes sold in a Coal Authority Development High Risk Area (old mine entries or shallow workings)", flood: "Share of homes sold at medium or high flood risk (rivers, sea or surface water)", noisy: "Share of homes sold with road noise of 55 dB or more", railNoisy: "Share of homes sold with rail noise (trains and trams) of 55 dB or more", airNoisy: "Share of homes sold with aircraft noise of 55 dB or more (airport contours, 2021)", transit: "Distance to nearest train or tram stop", price: "Median sold price", ppm: "Median price per m²", size: "Median floor area", imd: "Overall deprivation decile (IMD)", income: "Income deprivation decile",
+const METRIC_LABEL = { commute: "Minutes to Manchester city centre by bus or tram, arriving by 9am (trains not included)", crimeRate: "Crimes per 1,000 residents, last 12 months (police.uk; Cheshire only, Greater Manchester Police doesn't publish)", coalHigh: "Share of homes sold in a Coal Authority Development High Risk Area (old mine entries or shallow workings)", flood: "Share of homes sold at medium or high flood risk (rivers, sea or surface water)", noisy: "Share of homes sold with road noise of 55 dB or more", railNoisy: "Share of homes sold with rail noise (trains and trams) of 55 dB or more", airNoisy: "Share of homes sold with aircraft noise of 55 dB or more (airport contours, 2021)", transit: "Distance to nearest train or tram stop", price: "Median sold price", ppm: "Median price per m²", size: "Median floor area", imd: "Overall deprivation decile (IMD)", income: "Income deprivation decile",
   employment: "Employment deprivation decile", education: "Education & skills deprivation decile", health: "Health & disability deprivation decile",
   crime: "Crime deprivation decile", housing: "Barriers to housing decile", environment: "Living environment decile" };
 function hoverHtml(i) { return tipArea(i); }
@@ -982,7 +988,8 @@ function renderLegend() {
     const f = VALUE[state.metric].short;
     const lab = [`<${f(breaks[0])}`, ...breaks.slice(0, -1).map(b => f(b)), `${f(breaks[breaks.length - 1])}+`];
     L.innerHTML = BLUE.map((c, k) => `<div class="sw"><i style="background:${c}"></i><span>${lab[k]}</span></div>`).join("")
-      + (state.metric === "transit" ? "" : `<div class="sw" style="flex:0 0 auto;margin-left:8px"><span>No sales: blank</span></div>`);
+      + (state.metric === "transit" ? "" : `<div class="sw" style="flex:0 0 auto;margin-left:8px"><span>${
+        { commute: "No bus/tram by 9am: blank", crimeRate: "Greater Manchester: no data" }[state.metric] || "No sales: blank"}</span></div>`);
   } else {
     L.innerHTML = DECILE.map((c, k) => `<div class="sw"><i style="background:${c}"></i><span>${k === 0 ? "1 most" : k === 9 ? "10 least" : k + 1}</span></div>`).join("");
   }
@@ -1192,6 +1199,7 @@ const SEC_ICON = {
   transport: () => legendIcon("train", "#6250d6"),
   schools: () => legendIcon("school", "#2fa83a"),
   amenities: () => legendIcon("basket", "#0e7490", false),
+  crime: () => `<span class="lg-ic" style="background:#334155"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.5v6c0 5 3.4 8.8 8 10 4.6-1.2 8-5 8-10v-6z" fill="#fff"/><path d="M12 7v6M12 15.6v.4" stroke="#334155" stroke-width="2.2" stroke-linecap="round"/></svg></span>`,
   sales: () => `<span class="lg-ic" style="background:#2a78d6"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v3H4zM4 10.5h16v3H4zM4 16h16v3H4z" fill="#fff"/></svg></span>`,
 };
 function section(id, title, summary, body) {
@@ -1227,6 +1235,7 @@ function renderArea() {
     <div class="deciles">${DOM_ROWS.map(([k, label]) => `<span>${label}</span><span class="dbar" title="Decile ${a[k]}">${Array.from({ length: 10 }, (_, d) => `<i style="${d < a[k] ? `background:${DECILE[a[k] - 1]}` : ""}"></i>`).join("")}<b style="margin-left:4px;width:16px;text-align:right">${a[k]}</b></span>`).join("")}</div>
     <div class="note">Deciles: 1 = most deprived 10% in England</div>`)}
     ${section("transport", "Public transport", transportSummary(a), transportHtml(a))}
+    ${section("crime", "Crime", crimeSummary(a), crimeHtml(a))}
     ${section("schools", "Nearest schools", schoolsSummary(a), schoolsHtml(a))}
     ${section("amenities", "Amenities nearby", amenSummary(a), amenHtml(a))}
     ${section("sales", "Sales", `${g.idx.length.toLocaleString("en-GB")} in the selected period`, `<div class="salelist" id="salelist"><p class="note">Loading sales…</p></div><div id="salenote"></div>`)}`;
@@ -1659,6 +1668,37 @@ function statBar(label, pct, text, avg, color, tip) {
     <span class="statbar"><i style="width:${Math.min(100, pct).toFixed(1)}%;background:${color}"></i>${avg != null ? `<b class="avg" style="left:${Math.min(100, avg).toFixed(1)}%"></b>` : ""}</span>
     <span class="stat-v">${text}</span></div>`;
 }
+// DfE results: KS2 (end of primary) and KS4 (GCSE), each against the England average (the mark)
+const RES_ENG = window.GM_RESULTS_ENGLAND;
+function resultsHtml(s) {
+  const r = s.res, E = RES_ENG; if (!r || !E) return "";
+  const rows = [], cmp = (v, e) => compareTxt(v, e).replace("average", "England");
+  if (r.ks2) {
+    const [exp, high] = r.ks2;
+    if (exp != null) rows.push(statBar("Reading, writing &amp; maths: expected standard", exp, `<b>${Math.round(exp)}%</b> of pupils · ${cmp(exp, E.ks2_exp)}`, E.ks2_exp, "#0f766e",
+      `Year 6 pupils (age 11) meeting the expected standard in all three of reading, writing and maths, ${E.ks2_year}. England: ${E.ks2_exp}%.`));
+    if (high != null) rows.push(statBar("Reading, writing &amp; maths: higher standard", high, `<b>${Math.round(high)}%</b> of pupils · ${cmp(high, E.ks2_high)}`, E.ks2_high, "#0f766e",
+      `Year 6 pupils working at the higher standard in all three, ${E.ks2_year}. England: ${E.ks2_high}%.`));
+  }
+  if (r.ks4) {
+    const [a8, em95, em94] = r.ks4;
+    if (em95 != null) rows.push(statBar("GCSE English &amp; maths, grade 5+", em95, `<b>${Math.round(em95)}%</b> of pupils · ${cmp(em95, E.em95)}`, E.em95, "#0f766e",
+      `Pupils with grade 5 or above (a "strong pass") in both English and maths GCSE, ${E.ks4_year}. England: ${E.em95}%.${em94 != null ? ` Grade 4+ (a "standard pass"): ${Math.round(em94)}% (England ${E.em94}%).` : ""}`));
+    if (a8 != null) rows.push(statBar("Attainment 8", a8 / 90 * 100, `<b>${a8.toFixed(1)}</b> · ${Math.abs(a8 - E.a8) < 2 ? "about England" : a8 > E.a8 ? "above England" : "below England"} (${E.a8})`, E.a8 / 90 * 100, "#0f766e",
+      `Average grade across 8 GCSE subjects (English and maths counted twice), scored 0–90: roughly 10 × the average grade. ${E.ks4_year}. England: ${E.a8}.`));
+  }
+  if (!rows.length) return "";
+  const yr = [r.ks2 && `KS2 ${E.ks2_year}`, r.ks4 && `GCSE ${E.ks4_year}${E.ks4_version === "Provisional" ? ", provisional" : ""}`].filter(Boolean).join(" · ");
+  return `<div class="stats results"><div class="res-h">Results <span class="note">(${yr})</span></div>${rows.join("")}
+    <div class="note stat-key"><b class="avg-key"></b> England average for state mainstream schools</div></div>`;
+}
+// one-line results summary for lists (area panel, house popups)
+function resultsShort(s) {
+  const r = s.res; if (!r) return "";
+  if (r.ks2 && r.ks2[0] != null) return `${Math.round(r.ks2[0])}% expected standard`;
+  if (r.ks4 && r.ks4[1] != null) return `${Math.round(r.ks4[1])}% grade 5+ Eng &amp; maths`;
+  return "";
+}
 function pupilsHtml(s) {
   const c = s.census || {}, n = pupilCount(s);
   if (!n) return "";
@@ -1742,6 +1782,7 @@ function schoolPopup(s) {
     <div style="margin:6px 0 2px">${gradeHtml(s)}</div>
     <div class="note">${inspWhen}</div>
     <div class="zone-line" data-zone-line="${SC.indexOf(s)}"></div>
+    ${resultsHtml(s)}
     ${pupilsHtml(s)}
     <div class="psecs">
       ${popSec("inspection", "Inspection details", s.grades.length ? `${s.grades.length} areas graded` : "", inspBody)}
@@ -1769,7 +1810,7 @@ function schoolsHtml(a) {
   if (!a.sch || !a.sch.length) return "";
   const row = ([j, d]) => { const s = SC[j];
     return `<div class="sch-row"><span><a href="#" data-school="${j}">${esc(s.name)}</a>${s.sector === "Private" ? ` <span class="note">${PHASE[s.phase]}${s.ages ? `, ${s.ages}` : ""}</span>` : ""}${pupilCount(s) ? ` <span class="note">· ${pupilCount(s).toLocaleString("en-GB")} pupils</span>` : ""}</span><span class="note">${km(d)}</span>
-      <span>${gradeHtml(s)}</span><span class="note">${fmtISO(s.date)}</span></div>`; };
+      <span>${gradeHtml(s)}${resultsShort(s) ? ` <span class="note">· ${resultsShort(s)}</span>` : ""}</span><span class="note">${fmtISO(s.date)}</span></div>`; };
   const pick = f => a.sch.filter(([j]) => f(SC[j])).map(row).join("") || `<p class="note">None nearby.</p>`;
   return `<div class="sch">
     <div class="note">Straight-line distance from the area's centre. Not official catchment areas: check the council's admissions criteria.</div>
@@ -1990,9 +2031,45 @@ const nearestStation = a => {
   const [rj, rd] = a.tr.r, [tj, td] = a.tr.t;
   return rd <= td ? { name: ST.name[rj] + " (train)", d: rd } : { name: ST.name[tj] + " (tram)", d: td };
 };
+// ---------- crime: police.uk per neighbourhood (Cheshire only) and ONS council rates (everywhere)
+const CRM = D.crimeMeta, CRC = D.crimeCouncil;
+const CR_LABEL = { violence: "Violence &amp; sexual offences", asb: "Anti-social behaviour", theft: "Theft &amp; shoplifting", damage: "Criminal damage &amp; arson",
+  burglary: "Burglary", vehicle: "Vehicle crime", publicorder: "Public order", drugs: "Drugs", robbery: "Robbery", other: "Other crime" };
+const ymLabel = m => new Date(m + "-01T00:00:00Z").toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
+const vsTxt = (v, ref, tol) => Math.abs(v - ref) <= ref * (tol || 0.1) ? "about average" : v > ref ? "above average" : "below average";
+function crimeSummary(a) {
+  if (a.cr) return `${a.cr.rate} crimes per 1,000 residents · ${vsTxt(a.cr.rate, CRM.cheshire.rate).replace("average", "Cheshire")}`;
+  const c = CRC && CRC[a.ladcd];
+  return c ? `${a.lad}: ${Math.round(c.total)} per 1,000 · ${vsTxt(c.total, CRC.england.total).replace("average", "England")}` : "";
+}
+function crimeHtml(a) {
+  if (!CRC) return "";
+  const c = CRC[a.ladcd], E = CRC.england, out = [];
+  if (a.cr) {
+    const r = a.cr, ch = CRM.cheshire, tr = r.prev ? Math.round((r.n - r.prev) / r.prev * 100) : null;
+    const max = Math.max(...Object.keys(CR_LABEL).map(k => Math.max(r.g[k] / r.pop * 1000, ch.g[k] || 0))) * 1.15 || 1;
+    out.push(`<div class="note">Crimes reported in this neighbourhood, ${ymLabel(CRM.from)} – ${ymLabel(CRM.to)} (police.uk), per 1,000 residents.</div>
+      <div class="sch-row"><span><b>${r.rate}</b> crimes per 1,000 residents <span class="note">(${r.n.toLocaleString("en-GB")} crimes, ${r.pop.toLocaleString("en-GB")} residents)</span></span><span class="note">Cheshire ${ch.rate}</span></div>
+      <div class="sch-row"><span>The 12 months before</span><span>${r.prev.toLocaleString("en-GB")} crimes${r.prev >= 30 && tr != null ? ` <span class="note">(${tr > 0 ? "+" : ""}${tr}% since)</span>` : ""}</span></div>
+      <div class="stats">${Object.keys(CR_LABEL).filter(k => r.g[k] || ch.g[k] > 1).map(k => { const v = r.g[k] / r.pop * 1000;
+        return statBar(CR_LABEL[k], v / max * 100, `<b>${r.g[k]}</b> · ${v.toFixed(1)} per 1,000 · ${vsTxt(v, ch.g[k] || 0, 0.15).replace("average", "Cheshire")}`, (ch.g[k] || 0) / max * 100, "#475569",
+          `${CR_LABEL[k].replace("&amp;", "&")}: ${r.g[k]} in 12 months. Cheshire average ${(ch.g[k] || 0).toFixed(1)} per 1,000 residents.`); }).join("")}
+        <div class="note stat-key"><b class="avg-key"></b> Cheshire average. Anti-social behaviour is reported separately and not counted as crime.</div></div>
+      <div class="note">Town centres, shopping streets and stations have high rates per resident because most crimes there involve visitors. Locations are approximate: police.uk moves each crime to a nearby point to protect victims.</div>`);
+  } else if (a.region === "Greater Manchester") {
+    out.push(`<div class="note"><b>Crime for this neighbourhood isn't available.</b> Greater Manchester Police hasn't published street-level crime to police.uk since 2019. The figures below are for the whole of ${esc(a.lad)}; for this neighbourhood, the deprivation crime score is the best guide: <b>decile ${a.crime} of 10</b> (1 = highest crime 10% of England).</div>`);
+  }
+  if (c) {
+    const rows = [["total", "All recorded crime"], ["violence", "Violence against the person"], ["theft", "Theft"], ["burglary", "Home burglary <span class=\"note\">(per 1,000 households)</span>"],
+      ["damage", "Criminal damage &amp; arson"], ["vehicle", "Vehicle crime"], ["publicorder", "Public order"], ["robbery", "Robbery"]];
+    out.push(`<h3>${esc(a.lad)} council area</h3><div class="note">Police recorded crime per 1,000 people, ${CRC._period} (ONS). England in brackets.</div>
+      ${rows.map(([k, l]) => `<div class="sch-row"><span>${l}</span><span><b>${c[k]}</b> <span class="note">(${E[k]})</span></span></div>`).join("")}`);
+  }
+  return `<div class="sch">${out.join("")}</div>`;
+}
 function transportSummary(a) {
   if (!a.tr) return "";
-  return [`train ${km(a.tr.r[1])}`, a.tr.t[1] <= 15000 ? `tram ${km(a.tr.t[1])}` : "", `${a.tr.b400} bus stops within 400 m`].filter(Boolean).join(" · ");
+  return [a.cc != null ? `city centre ${a.cc} min` : "", `train ${km(a.tr.r[1])}`, a.tr.t[1] <= 15000 ? `tram ${km(a.tr.t[1])}` : "", `${a.tr.b400} bus stops within 400 m`].filter(Boolean).join(" · ");
 }
 function schoolsSummary(a) {
   if (!a.sch || !a.sch.length) return "";
@@ -2002,8 +2079,15 @@ function schoolsSummary(a) {
 function transportHtml(a) {
   if (!a.tr) return "";
   const row = ([j, d], label) => `<div class="sch-row"><span><a href="#" data-stop="${j}">${esc(ST.name[j])}</a> <span class="note">${label}</span></span><span class="note">${km(d)}</span></div>`;
+  const cc = a.cc != null
+    ? `<div class="sch-row"><span><b>To Manchester city centre by bus or tram</b> <span class="note">arriving by 9am on a weekday, from the area's centre, walking included</span></span><span><b>${a.cc} min</b></span></div>`
+    : `<div class="sch-row"><span><b>To Manchester city centre by bus or tram</b> <span class="note">no bus or tram route gets there by 9am</span></span><span>–</span></div>`;
   return `<div class="sch">
-    <div class="note">Straight-line distance from the area's centre.</div>
+    ${cc}
+    ${a.ptph != null ? `<div class="sch-row"><span>Buses and trams leaving nearby stops <span class="note">(within 400 m, 7–9am)</span></span><span><b>${a.ptph}</b> an hour</span></div>` : ""}
+    ${a.tr.r[1] <= 2000 ? `<div class="zone-line"><b>${esc(ST.name[a.tr.r[0]])} station is ${km(a.tr.r[1])} away:</b> the train is likely much quicker, but trains aren't included here.</div>` : ""}
+    <div class="note">Trains are not included: National Rail doesn't publish its timetable as open data.</div>
+    <div class="note" style="margin-top:6px">Straight-line distance from the area's centre.</div>
     ${row(a.tr.r, "train station")}
     ${a.tr.t[1] <= 15000 ? row(a.tr.t, "Metrolink tram stop") : ""}
     <div class="sch-row"><span>Bus stops within 400 m <span class="note">(~5 min walk)</span></span><span><b>${a.tr.b400}</b></span></div></div>`;
@@ -2194,7 +2278,7 @@ function nearestSchoolsHtml(k) {
     if (!best[s.phase] || d < best[s.phase][1]) best[s.phase] = [j, d];
   });
   const row = (ph, label) => { if (!best[ph]) return ""; const [j, d] = best[ph], s = SC[j];
-    return `<span class="hp-k">${label}</span><span><a href="#" data-school="${j}">${esc(s.name)}</a> <span class="note">${km(d)}</span><br>${gradeHtml(s)}</span>`; };
+    return `<span class="hp-k">${label}</span><span><a href="#" data-school="${j}">${esc(s.name)}</a> <span class="note">${km(d)}</span><br>${gradeHtml(s)}${resultsShort(s) ? ` <span class="note">· ${resultsShort(s)}</span>` : ""}</span>`; };
   return `<div class="hp-schools"><div class="hp-grid">${row("P", "Primary")}${row("S", "Secondary")}</div>
     <div class="note">Nearest state schools in a straight line, not catchment areas. Faith, single-sex and selective schools admit differently.</div></div>`;
 }

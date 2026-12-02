@@ -15,6 +15,9 @@ What changes over time, and what this does about it:
                  re-downloaded; Ofsted and census URLs in download_data.sh when a new release is out
   Transport      NaPTAN changes slowly; bus/tram timetables (lines per stop) weekly -> both re-downloaded
   Amenities      OpenStreetMap changes daily -> county extracts re-downloaded (~90 MB)
+  Commute        recomputed from the bus/tram timetables above (set COMMUTE_DATE in make_extracts.py
+                 to a normal weekday inside the new timetable's dates)
+  Crime, school results   police.uk monthly, ONS quarterly, DfE yearly: URLs in download_data.sh
 Deprivation (IoD 2025), boundaries, names, noise maps and coal mining areas only change with new national releases.
 """
 import argparse
@@ -79,7 +82,7 @@ if not a.no_download:
         fetch(OSM.format(r=r), RAW / "osm" / f"{r}-latest.osm.pbf")
     if a.uprn:
         fetch(UPRN, RAW / "uprn" / "osopenuprn_csv.zip")
-    steps += ["schools", "census", "naptan", "lines", "amenities"]
+    steps += ["schools", "census", "naptan", "lines", "commute", "amenities"]
 
 steps = ["ppd"] + steps
 run(PY + ["make_extracts.py", "ppd", "--years", *map(str, years)])

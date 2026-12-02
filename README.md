@@ -114,6 +114,21 @@ from bgs.ac.uk/datasets/bgs-geosure-5-km-hex-grid by hand and save it in `data/r
 `make_extracts.py ground` keeps the hexagons over the covered areas. It is a 5 km overview, not
 the ground under a home, and the site says so wherever it appears.
 
+School results: DfE institution-level data from Explore Education Statistics (`make_extracts.py
+performance`): KS2 (end of primary) % meeting the expected and higher standard in reading, writing
+and maths; GCSE Attainment 8 and % grade 5+ in English and maths (Progress 8 is suspended for
+2024/25 and 2025/26). Compared with the England average for state mainstream schools.
+
+Commute: minutes from each neighbourhood's centre to Manchester city centre (St Peter's Square,
+Piccadilly Gardens or Exchange Square) by bus or Metrolink, arriving by 9am on a weekday
+(`make_extracts.py commute`, a reverse connection scan over the BODS North West timetable, walking
+at 4.8 km/h). Trains are not included: National Rail timetables are not open data (the Rail Delivery
+Group feed needs a free account). Also buses and trams per hour within 400 m, 7–9am.
+
+Crime: police.uk street-level crime for Cheshire (last 12 months per neighbourhood by type, per 1,000
+residents from Census 2021). Greater Manchester Police has not published street-level crime since
+2019, so every area also shows its council's ONS recorded crime rates against England.
+
 Flood risk: the Environment Agency's National Flood Risk Assessment (2025), rivers and sea and
 surface water, read from map tiles (`fetch_flood.py`) at each home's 10 m square (taking the highest band nearby
 mostly picks up roads, where surface water runs). Bands are annual chances of flooding:
