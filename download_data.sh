@@ -140,6 +140,10 @@ curl -sSfL -o data/raw/heritage/listed-building.csv "https://files.planning.data
 # Council tax: VOA bands per LSOA (March 2026) and MHCLG council tax levels 2026/27
 curl -sSfL -A "Mozilla/5.0" -o data/raw/counciltax/CTSOP_1_1.zip "https://assets.publishing.service.gov.uk/media/6ab25147a9c3d267bcccecc1/CTSOP_1_1.zip"
 curl -sSfL -A "Mozilla/5.0" -o data/raw/counciltax/Tables_1-9_2026-27.ods "https://assets.publishing.service.gov.uk/media/69de1fa63e81003ae0422508/Tables_1-9_2026-27.ods"
+# School admissions: DfE applications and offers 2026 (all release files; the school-level CSV is used)
+mkdir -p data/raw/admissions
+curl -sSfL -o data/raw/admissions/all.zip "https://content.explore-education-statistics.service.gov.uk/api/releases/0bf4f9cf-721d-44e3-8473-266c87e17e00/files"
+(cd data/raw/admissions && unzip -o -q all.zip)
 # Clay shrink-swell (BGS GeoSure 5 km hex grid) needs BGS's download form: save the zip in data/raw/ground by hand
 
 # Layer 2: small extracts for the covered area (steps without raw data, e.g. EPC, keep their extract)

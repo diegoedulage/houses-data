@@ -328,8 +328,22 @@ if (EXT / "schools" / "performance.parquet").exists():
             s_["res"] = {k: v for k, v in (("ks2", ks2), ("ks4", ks4)) if v}
             n_perf += 1
     print(f"School results: {n_perf:,} schools with KS2 or KS4 results")
+# admissions (make_extracts.py admissions): places, first-choice applications and first-choice offers
+adm_year = None
+if (EXT / "schools" / "admissions.parquet").exists():
+    ad = pd.read_parquet(EXT / "schools" / "admissions.parquet")
+    adm_year = ad.year.iloc[0] if len(ad) else None
+    adm = {r.urn: [int(r.places), int(r.first_apps), int(r.first_offers)] for r in ad.itertuples()
+           if pd.notna(r.places) and pd.notna(r.first_apps) and pd.notna(r.first_offers)}
+    n_adm = 0
+    for s_ in schools:
+        if str(s_["urn"]) in adm:
+            s_["adm"] = adm[str(s_["urn"])]
+            n_adm += 1
+    print(f"Admissions: {n_adm:,} schools with first-choice applications and offers")
 (OUT / "schools.js").write_text("window.GM_SCHOOLS=" + json.dumps(schools, separators=(",", ":")) + ";"
-                                + "window.GM_RESULTS_ENGLAND=" + json.dumps(perf_eng) + ";")
+                                + "window.GM_RESULTS_ENGLAND=" + json.dumps(perf_eng) + ";"
+                                + "window.GM_ADM_YEAR=" + json.dumps(adm_year) + ";")
 
 # Nearest-school zones: for each state primary and secondary, the part of the covered areas that is
 # closer to it (straight line) than to any other school of that phase. A rough stand-in for

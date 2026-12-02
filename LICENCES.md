@@ -15,7 +15,7 @@ decide what can be shared, not legal advice.
 | Transport for Greater Manchester timetables (GTFS, Metrolink lines per stop) | **Open Database Licence (ODbL) v1.0**, as labelled on the download (the dataset page also mentions OGL) | Attribution required, and **share-alike**: the derived tram rows in `data/extracts/stop_lines.parquet` (`mode == "t"`) are made available under ODbL v1.0. Enquiries: opendata@tfgm.com. |
 | Coal Authority / Mining Remediation Authority coal mining risk areas (Development High and Low Risk Areas) | OGL | Free use with attribution. Shows where coal mining may affect ground stability; not a coal mining search or survey. |
 | BGS GeoSure 5 km hex grid (shrink–swell layer) | OGL, via BGS's download form | Attribution "Contains British Geological Survey materials © UKRI". BGS states it is generalised for national overview use only, not for local or site-specific analysis, so the site labels it as a 5 km area rating. |
-| DfE school results (Explore Education Statistics) | OGL | Free use with attribution. |
+| DfE school results and school applications and offers (Explore Education Statistics) | OGL | Free use with attribution. |
 | police.uk street-level crime (Cheshire Constabulary) | OGL | Free use with attribution. Locations are anonymised by police.uk. |
 | ONS Crime in England and Wales (police force area and CSP tables), Census 2021 population (Nomis) | OGL | Free use with attribution. |
 | Census 2021 (ONS via Nomis), Defra air quality background maps, DfT road safety data, VOA council tax stock of properties, MHCLG council tax levels | OGL | Free use with attribution. |

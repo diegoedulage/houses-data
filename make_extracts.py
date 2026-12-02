@@ -478,6 +478,27 @@ def step_crime():
     return True
 
 
+def step_admissions():
+    """DfE "Primary and secondary school applications and offers" (Explore Education Statistics,
+    school-level supporting file; download_data.sh): for the main entry year (Reception for primaries,
+    Year 7 for secondaries), places offered, how many families put the school first, and how many of
+    those got it. The best open guide to how hard a school is to get into."""
+    f = next(iter(sorted((RAW / "admissions").glob("**/AppsandOffers_*SchoolLevel*.csv"))), None)
+    if f is None:
+        return False
+    urns = set(pd.read_parquet(EXT / "schools" / "gias.parquet", columns=["URN"]).URN.astype(str))
+    t = pd.read_csv(f, dtype=str, encoding="utf-8-sig")
+    t = t[t.time_period == t.time_period.max()]
+    t = t[t.school_urn.isin(urns) & t.entry_year.isin(["R", "7"])]
+    num = lambda c: pd.to_numeric(t[c], errors="coerce")
+    out = pd.DataFrame({"urn": t.school_urn, "entry": t.entry_year, "places": num("total_number_places_offered"),
+                        "first_apps": num("times_put_as_1st_preference"), "first_offers": num("number_1st_preference_offers"),
+                        "any_apps": num("times_put_as_any_preferred_school"), "year": t.time_period})
+    write(out, "schools/admissions.parquet")
+    print(f"  {len(out):,} schools, entry {out.year.iloc[0][:4]}/{out.year.iloc[0][4:]}")
+    return True
+
+
 def step_census2021():
     """Census 2021 neighbourhood profile (Nomis bulk tables, LSOA level; download_data.sh): shares of
     residents or households, in %, for the covered LSOAs. Column groups are found by their labels."""
@@ -1032,7 +1053,7 @@ STEPS = {"lookup": step_lookup, "geo": step_geo, "iod": step_iod, "ppd": step_pp
          "performance": step_performance, "commute": step_commute,
          "crime": step_crime, "census2021": step_census2021,
          "environment": step_environment, "cqc": step_cqc,
-         "heritage": step_heritage_tax}
+         "heritage": step_heritage_tax, "admissions": step_admissions}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

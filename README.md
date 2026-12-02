@@ -143,6 +143,17 @@ Environment & safety: Defra background NO2 and PM2.5 (1 km, 2026), DfT injury co
 years: severity, pedestrians, cyclists), conservation areas and listed buildings (planning.data.gov.uk),
 all also as "More on map" layers (`site/layers.js`). GP surgeries carry their CQC rating.
 
+School admissions: DfE primary and secondary applications and offers (school level, September 2026
+entry; `make_extracts.py admissions`): places, families who put the school first and how many of them
+got a place. Shown in school popups and lists, the area finder and the comparison.
+
+Find areas for me: pick a budget, a maximum bus/tram time and how important each factor is (schools,
+crime, quiet, flood, deprivation, families, shops & parks, transport, price growth, broadband, air).
+Each neighbourhood is ranked against all others on each factor (0–1), the ranks are averaged with the
+chosen weights into a 0–100 match score, the map is coloured by it and the top 10 are listed.
+Compare: up to 3 neighbourhoods side by side. The whole view (filters, layers, priorities, compared
+and selected areas) is kept in the address (#v=…), so "Copy a link to this view" shares it.
+
 Flood risk: the Environment Agency's National Flood Risk Assessment (2025), rivers and sea and
 surface water, read from map tiles (`fetch_flood.py`) at each home's 10 m square (taking the highest band nearby
 mostly picks up roads, where surface water runs). Bands are annual chances of flooding:
