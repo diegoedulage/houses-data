@@ -269,7 +269,14 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
 .find label > select { width: 100%; box-sizing: border-box; }
 .find select { font: inherit; padding: 5px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--ink); }
 .find .wide { grid-column: 1 / -1; }
-.find-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 28px; margin-top: 4px; }
+.find-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px 0; margin-top: 4px; }
+.find-cols > .find-top { padding: 0 16px; }
+.find-cols > .find-top:first-child { padding-left: 0; }
+.find-cols > .find-top + .find-top { border-left: 1px solid var(--border); }
+.find-top .h { font-size: 11px; font-weight: 600; color: var(--muted); padding-bottom: 3px; border-bottom: 1px solid var(--grid); }
+.find-top .r { text-align: right; }
+.find-top .sc b { font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) { .find-cols > .find-top { padding: 0; } .find-cols > .find-top + .find-top { border-left: 0; border-top: 1px solid var(--border); padding-top: 8px; } }
 .find-top { display: grid; align-content: start; grid-template-columns: auto 1fr auto auto; gap: 4px 10px; font-size: 12px; align-items: baseline; }
 .find-top .n { color: var(--muted); font-variant-numeric: tabular-nums; }
 .find-top b.sc { font-variant-numeric: tabular-nums; }
@@ -2678,10 +2685,12 @@ function renderFind() {
   if (!findActive()) { out.innerHTML = `<p class="note">Choose what matters to you: the map then colours every neighbourhood by how well it matches (0–100) and the best 20 are listed here. Trains aren't in the commute times yet.</p>`; return; }
   const top = A.map((a, i) => [matchScore[i], i]).filter(([v, i]) => v != null && inScope(A[i])).sort((x, y) => y[0] - x[0]).slice(0, 20);
   out.innerHTML = top.length ? `<div class="row"><b>Best matches</b><button type="button" class="link" data-find-clear>Clear priorities</button></div>
-    <div class="find-cols">${[top.slice(0, 10), top.slice(10, 20)].filter(c => c.length).map((col, c) => `<div class="find-top">${col.map(([v, i], n) =>
+    <div class="find-cols">${[top.slice(0, 10), top.slice(10, 20)].filter(c => c.length).map((col, c) => `<div class="find-top">
+      <span class="h">#</span><span class="h">Neighbourhood</span><span class="h r">Median price</span><span class="h r" title="How well the area matches your priorities, out of 100">Match</span>
+      ${col.map(([v, i], n) =>
       `<span class="n">${c * 10 + n + 1}</span><span><a href="#" data-pick-area="${i}">${esc(A[i].hood || A[i].name)}</a> <span class="note">${esc(A[i].name)}</span></span>
-      <span class="note">${agg[i].median != null ? gbpK(agg[i].median) : "–"}</span><b class="sc">${Math.round(v)}</b>`).join("")}</div>`).join("")}</div>
-    <p class="note">Scores rank each neighbourhood against all others in Greater Manchester &amp; Cheshire on the things you chose. A guide to where to look, not a verdict: visit, and check schools' admissions and the home itself.</p>`
+      <span class="note r">${agg[i].median != null ? gbpK(agg[i].median) : "–"}</span><span class="sc r"><b>${Math.round(v)}</b><span class="note">/100</span></span>`).join("")}</div>`).join("")}</div>
+    <p class="note"><b>Match</b> is a score out of 100: how well the neighbourhood fits your priorities compared with all others (100 = best fit). Scores rank each neighbourhood against all others in Greater Manchester &amp; Cheshire on the things you chose. A guide to where to look, not a verdict: visit, and check schools' admissions and the home itself.</p>`
     : `<div class="row"><b>No neighbourhood fits these limits.</b><button type="button" class="link" data-find-clear>Clear priorities</button></div>`;
 }
 document.addEventListener("change", e => {
