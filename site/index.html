@@ -191,6 +191,19 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
   #map { height: 62vh; min-height: 340px; }
 }
 .filters .lbl { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ink-2); }
+/* "i" button next to each filter name; the explanation opens in one shared popover */
+.lbl-row { display: flex; align-items: center; gap: 2px; }
+.info-btn { display: inline-grid; place-items: center; width: 22px; height: 22px; margin: -4px 0; padding: 0; border: 0; border-radius: 50%;
+  background: none; color: var(--muted); cursor: pointer; flex: none; }
+.info-btn:hover, .info-btn[aria-expanded="true"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.info-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.info-btn svg { width: 14px; height: 14px; }
+#info-pop { position: absolute; z-index: 2000; width: 300px; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 10px 12px;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.18);
+  font-size: 12.5px; line-height: 1.45; }
+#info-pop b.t { display: block; font-size: 13px; margin-bottom: 4px; }
+#info-pop p { margin: 0 0 6px; } #info-pop p:last-child { margin-bottom: 0; }
+#info-pop .note { font-size: 11.5px; }
 .sq { display: block; border: 2px solid #fff; box-sizing: border-box; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
 .tag { font-size: 10px; font-weight: 600; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; color: var(--ink-2); margin-left: 4px; }
 .sch { margin-top: 10px; }
@@ -355,7 +368,7 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
     <details class="fsec" id="sec-layers" open>
       <summary><span class="fsec-t">Map layers</span><span class="fsec-s" id="sum-layers"></span></summary>
       <div class="filters">
-    <label class="wide">Colour map by
+    <label class="wide"><span id="l-metric">Colour map by</span>
       <select id="f-metric">
         <optgroup label="House prices">
           <option value="price">Median sold price</option>
@@ -650,6 +663,69 @@ F.zones = MultiSelect($("f-zones"), { // one phase at a time: the two sets of zo
   summary: v => !v.length ? "Hidden" : v[0] === "P" ? "Primary" : "Secondary",
 });
 F.zones.set(state.zones, false);
+
+// ---------- "i" explanations for each filter and map layer
+const INFO = {
+  "l-hood": ["Neighbourhood or postcode", `<p>Shows only the places you pick. Type a neighbourhood name, or a postcode at any level: a district (M20), a sector (M20 2) or a full postcode (M20 2AA). You can pick several.</p>
+    <p>Neighbourhoods are the ONS's small areas (LSOAs, about 1,500 people each), named after the House of Commons Library's local names. The map zooms to your picks and shows each home sold.</p>`],
+  "l-lad": ["Area", `<p>Limits everything to one or more councils (local authorities). Nothing ticked means all of Greater Manchester and Cheshire.</p>`],
+  "l-type": ["Property type", `<p>The type recorded by HM Land Registry when the home was sold: detached, semi-detached, terraced, or flat/maisonette. Nothing ticked means all types.</p>`],
+  "l-tenure": ["Tenure", `<p>Freehold or leasehold, as registered with HM Land Registry at the sale. It doesn't say how many years are left on a lease.</p>`],
+  "l-built": ["Built", `<p>When the home was built, from its Energy Performance Certificate (EPC). The assessor picks an age band, so treat it as approximate.</p>
+    <p class="note">While this filter is on, homes with no matching certificate (about 2%) are left out.</p>`],
+  "l-price": ["Price", `<p>The price paid, as registered with HM Land Registry. Only standard sales at full market value are included, so repossessions, transfers and sales to companies are left out.</p>`],
+  "l-period": ["Period", `<p>When the sale completed. New sales take a few weeks to months to appear in Land Registry data, so the latest months are incomplete. Pick several periods to combine them.</p>`],
+  "l-metric": ["Colour map by", `<p>What the neighbourhood colours show. <b>House prices</b> are medians of the sales that match your filters (areas with no matching sales are blank). <b>Deprivation</b> is the English Indices of Deprivation 2025, in deciles: 1 is the most deprived 10% of areas in England, 10 the least. Indented options are the parts the overall index is made of, with their weight.</p>
+    <p><b>Location</b> options use all sales in each area: distance to the nearest train or tram stop, and the share of homes at significant noise or flood risk.</p>`],
+  "l-schools": ["Schools on map", `<p>State and private schools from the Department for Education's register. Icon colour is the latest Ofsted grade (report-card grades from November 2025 or the older 1–4 grades). Most well-known private schools are inspected by ISI, which publishes no grades.</p>
+    <p class="note">Within Level and within Funding, nothing ticked means all; nothing ticked at all hides schools.</p>`],
+  "l-zones": ["Nearest-school zones", `<p>For each state primary or secondary, the homes closer to it in a straight line than to any other school of that type, shaded by its Ofsted grade.</p>
+    <p><b>Not official catchment areas</b>, which aren't published as open data. Councils here mostly allocate places by distance, but the cut-off changes every year, and faith, single-sex and oversubscribed schools use other criteria. Check the council's admissions booklet for the "last distance offered".</p>`],
+  "l-transport": ["Transport on map", `<p>Train stations, Metrolink stops and bus stops from the Department for Transport's NaPTAN register. Click a stop for the lines that call there, from bus and tram timetables.</p>
+    <p class="note">Bus stops appear only when you zoom in, as there are about 20,000.</p>`],
+  "l-noise": ["Noise map", `<p>Defra's modelled noise for 2021 from road traffic, railways (including Metrolink) and airports. Levels are Lden: a 24-hour average that counts evening and night noise as louder. 55 dB or more is the level England reports as significant.</p>
+    <p class="note">It's a model, not a measurement. Aircraft noise is only mapped inside Manchester and Liverpool airports' contours, and 2021 flights were below pre-Covid levels.</p>`],
+  "l-flood": ["Flood risk map", `<p>The Environment Agency's National Flood Risk Assessment (2025): the chance of flooding each year from rivers and the sea, and from surface water (heavy rain). High is over 3.3% a year, medium 1–3.3%, low 0.1–1%, very low under 0.1%.</p>
+    <p class="note">Modelled risk for an area, not for a single building. It doesn't cover groundwater, sewers or burst mains, and insurers use their own data.</p>`],
+  "l-amen": ["Amenities on map", `<p>Places from OpenStreetMap: attractions, everyday services, food and drink, leisure, shopping and healthcare. Click one for opening hours and contact details.</p>
+    <p class="note">They appear when you zoom in to street level. OpenStreetMap is edited by volunteers, so coverage and opening hours vary.</p>`],
+};
+const INFO_SVG = `<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="8" cy="4.9" r="0.95" fill="currentColor"/><path d="M8 7.2v4.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+const infoPop = document.createElement("div");
+infoPop.id = "info-pop"; infoPop.hidden = true; infoPop.setAttribute("role", "region");
+document.body.appendChild(infoPop);
+let infoBtn = null;
+function closeInfo(focus) {
+  if (!infoBtn) return;
+  infoBtn.setAttribute("aria-expanded", "false"); infoPop.hidden = true;
+  if (focus) infoBtn.focus();
+  infoBtn = null;
+}
+function openInfo(btn) {
+  const [title, html] = INFO[btn.dataset.info];
+  if (infoBtn) closeInfo();
+  infoBtn = btn; btn.setAttribute("aria-expanded", "true");
+  infoPop.setAttribute("aria-label", title);
+  infoPop.innerHTML = `<b class="t">${title}</b>${html}`;
+  infoPop.hidden = false;
+  const r = btn.getBoundingClientRect(), w = infoPop.offsetWidth;
+  infoPop.style.left = Math.max(8, Math.min(r.left + window.scrollX - 12, window.scrollX + document.documentElement.clientWidth - w - 8)) + "px";
+  infoPop.style.top = (r.bottom + window.scrollY + 6) + "px";
+}
+for (const [id, [title]] of Object.entries(INFO)) {
+  const el = $(id); if (!el) continue;
+  const row = document.createElement("span");
+  row.className = "lbl-row";
+  el.replaceWith(row); row.appendChild(el);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "info-btn"; b.dataset.info = id; b.innerHTML = INFO_SVG;
+  b.setAttribute("aria-label", `What "${title}" shows`); b.setAttribute("aria-expanded", "false"); b.setAttribute("aria-controls", "info-pop");
+  b.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); infoBtn === b ? closeInfo() : openInfo(b); });
+  row.appendChild(b);
+}
+document.addEventListener("click", e => { if (infoBtn && !infoPop.contains(e.target)) closeInfo(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && infoBtn) closeInfo(true); });
+window.addEventListener("resize", () => closeInfo());
 for (const k of ["lad", "type", "tenure", "built", "period", "schools", "transport"]) F[k].set(state[k], false);
 $("f-metric").value = state.metric;
 
