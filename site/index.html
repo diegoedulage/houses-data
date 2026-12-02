@@ -854,7 +854,7 @@ const COMPACT_Q = matchMedia("(max-width: 700px), (hover: none)");
 const compact = () => COMPACT_Q.matches;
 const applyCompact = () => {
   document.documentElement.classList.toggle("compact", compact());
-  L.Popup.prototype.options.autoPan = !compact(); // popups are hidden on phones: don't pan the map for them
+  L.Popup.prototype.options.autoPan = false; // desktop popups are centred instead (centerPopup); on phones they show in the sheet
 };
 applyCompact();
 COMPACT_Q.addEventListener("change", applyCompact);
@@ -1566,7 +1566,7 @@ const schoolMarkers = SC.map(s => {
   const size = schoolSize(s, map.getZoom());
   const m = L.marker([s.lat, s.lon], { pane: "schools", icon: badgeIcon(s.sector === "Private" ? "cap" : "school", GRADE[s.cat].color, size), keyboard: false });
   m.bindTooltip(() => `<b>${esc(s.name)}</b>${sectorTag(s)}<div class="note">${PHASE[s.phase]}${s.ages ? ` · ages ${s.ages}` : ""} · ${esc(s.type)}</div>${gradeHtml(s)}${s.date ? ` <span class="note">(${fmtISO(s.date)})</span>` : ""}`, { direction: "top", offset: [0, -size / 2] });
-  m.bindPopup(() => schoolPopup(s), { maxWidth: 300, minWidth: 250, maxHeight: popupMaxH(), autoPan: false }); // centred instead (centerPopup)
+  m.bindPopup(() => schoolPopup(s), { maxWidth: 300, minWidth: 250, maxHeight: popupMaxH() });
   return m;
 });
 const pupilCount = s => (s.census && s.census.pupils) || s.pupils;
@@ -1658,7 +1658,7 @@ document.addEventListener("click", e => {
     // the popup changed size: re-measure and re-position it WITHOUT rebuilding its content
     // (Popup.update() would re-render the HTML and lose what was just opened), then pan it into view
     if (openPopup && d.closest(".leaflet-popup")) {
-      openPopup._updateLayout(); openPopup._updatePosition(); if (openPopup._adjustPan) openPopup._adjustPan();
+      openPopup._updateLayout(); openPopup._updatePosition(); centerPopup(openPopup);
     }
   }, 0);
 });
@@ -2132,6 +2132,14 @@ function centerPopup(popup) {
     if (Math.abs(dx) > 4 || Math.abs(dy) > 4) map.panBy([dx, dy]);
   });
   if (map._animatingZoom || (map._panAnim && map._panAnim._inProgress)) map.once("moveend", go); else go();
+  // some popups grow after opening (bus lines, nearby sales, school zone load later): centre again
+  const el = popup.getElement();
+  if (el && window.ResizeObserver && !popup._centerRO) {
+    let h = el.offsetHeight;
+    popup._centerRO = new ResizeObserver(() => { if (Math.abs(el.offsetHeight - h) > 8) { h = el.offsetHeight; go(); } });
+    popup._centerRO.observe(el);
+    popup.once("remove", () => { popup._centerRO.disconnect(); popup._centerRO = null; });
+  }
 }
 // bottom sheet wiring: Leaflet popups (houses, schools) are hidden on phones and shown in the sheet instead
 map.on("popupopen", e => { openPopup = e.popup; });
@@ -2139,7 +2147,7 @@ map.on("popupclose", e => { if (openPopup === e.popup) openPopup = null; });
 map.on("popupopen", e => {
   const content = e.popup.getElement().querySelector(".leaflet-popup-content");
   if (compact()) { showSheet(content.innerHTML); fillNear($("sheet-body")); fillLines($("sheet-body")); fillZoneLine($("sheet-body")); }
-  else { fillNear(content); fillLines(content); fillZoneLine(content, e.popup); if (content.querySelector(".school-pop")) centerPopup(e.popup); }
+  else { fillNear(content); fillLines(content); fillZoneLine(content, e.popup); centerPopup(e.popup); }
 });
 map.on("popupclose", () => { if (compact()) hideSheet(); });
 $("sheet-close").addEventListener("click", () => { map.closePopup(); hideSheet(); });
