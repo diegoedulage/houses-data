@@ -283,8 +283,11 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
 .house-pop .hp-k { color: var(--ink-2); }
 .house-pop .hp-schools { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--grid); }
 .house-pop .hp-schools .grade { font-size: 11px; }
-.school-pop .zone-line:empty { display: none; }
-.school-pop .zone-line { margin-top: 4px; }
+.zone-line:empty { display: none; }
+/* nearest-school zone: a key fact, so a callout rather than a grey note */
+.zone-line { margin: 6px 0 2px; padding: 5px 8px; border-left: 3px solid var(--ink); border-radius: 4px; font-size: 12px; line-height: 1.4;
+  color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.zone-line .note { font-size: 11.5px; }
 .house-pop .hp-hist { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--grid); font-size: 12px; }
 .house-pop .hp-hist table { width: 100%; border-collapse: collapse; margin: 4px 0; }
 .house-pop .hp-hist td { padding: 2px 4px 2px 0; border-bottom: 1px solid var(--grid); white-space: nowrap; }
@@ -1563,7 +1566,7 @@ const schoolMarkers = SC.map(s => {
   const size = schoolSize(s, map.getZoom());
   const m = L.marker([s.lat, s.lon], { pane: "schools", icon: badgeIcon(s.sector === "Private" ? "cap" : "school", GRADE[s.cat].color, size), keyboard: false });
   m.bindTooltip(() => `<b>${esc(s.name)}</b>${sectorTag(s)}<div class="note">${PHASE[s.phase]}${s.ages ? ` · ages ${s.ages}` : ""} · ${esc(s.type)}</div>${gradeHtml(s)}${s.date ? ` <span class="note">(${fmtISO(s.date)})</span>` : ""}`, { direction: "top", offset: [0, -size / 2] });
-  m.bindPopup(() => schoolPopup(s), { maxWidth: 300, minWidth: 250, maxHeight: popupMaxH() });
+  m.bindPopup(() => schoolPopup(s), { maxWidth: 300, minWidth: 250, maxHeight: popupMaxH(), autoPan: false }); // centred instead (centerPopup)
   return m;
 });
 const pupilCount = s => (s.census && s.census.pupils) || s.pupils;
@@ -1690,7 +1693,7 @@ function schoolPopup(s) {
   return `<div class="school-pop" style="max-height:${popupMaxH()}px"><b>${esc(s.name)}</b>${sectorTag(s)}<div class="note">${esc(s.type)}</div><div class="note">${facts}</div>
     <div style="margin:6px 0 2px">${gradeHtml(s)}</div>
     <div class="note">${inspWhen}</div>
-    <div class="note zone-line" data-zone-line="${SC.indexOf(s)}"></div>
+    <div class="zone-line" data-zone-line="${SC.indexOf(s)}"></div>
     ${pupilsHtml(s)}
     <div class="psecs">
       ${popSec("inspection", "Inspection details", s.grades.length ? `${s.grades.length} areas graded` : "", inspBody)}
@@ -2044,21 +2047,22 @@ const zoneEligible = s => s.sector === "State" && (s.phase === "P" || s.phase ==
 const zoneOf = j => { const Z = window.GM_ZONES, s = SC[j]; return Z && Z[s.phase] ? Z[s.phase].find(z => z[0] === j) || null : null; };
 const zoneSize = z => z[1] >= 100 ? (z[1] / 100).toFixed(1) + " km²" : z[1] + " ha";
 function zoneLineText(j) {
-  const s = SC[j];
-  if (s.sector !== "State") return "No nearest-school zone: private schools don't admit by distance.";
-  if (s.admissions === "Selective") return "No nearest-school zone: a selective school, admitting by entrance test.";
-  if (s.phase === "P" && s.ages && +s.ages.split("-")[0] > 5) return "No nearest-school zone: a junior school, admitting from linked infant schools.";
-  if (!zoneEligible(s)) return "No nearest-school zone: it doesn't admit at the usual age.";
+  const s = SC[j], none = why => `<b>No nearest-school zone:</b> ${why}`;
+  if (s.sector !== "State") return none("private schools don't admit by distance.");
+  if (s.admissions === "Selective") return none("a selective school, admitting by entrance test.");
+  if (s.phase === "P" && s.ages && +s.ages.split("-")[0] > 5) return none("a junior school, admitting from linked infant schools.");
+  if (!zoneEligible(s)) return none("it doesn't admit at the usual age.");
   const z = zoneOf(j);
-  return z ? `<b>Nearest-school zone: ${zoneSize(z)}</b>, outlined on the map (until you click the map): the homes closer to this school than to any other state ${s.phase === "P" ? "primary" : "secondary"}. Not an official catchment area.`
-    : "No zone drawn: the school is outside the covered areas.";
+  return z ? `<b>Nearest-school zone: ${zoneSize(z)}</b>, outlined on the map: the homes closer to this school than to any other state ${s.phase === "P" ? "primary" : "secondary"}.
+    <div class="note">Not an official catchment area. The outline stays until you click the map.</div>`
+    : none("the school is outside the covered areas.");
 }
 function fillZoneLine(root, popup) {
   const el = root.querySelector("[data-zone-line]"); if (!el) return;
   const j = +el.dataset.zoneLine;
   loadZones().then(() => {
     el.innerHTML = zoneLineText(j);
-    if (popup && popup.isOpen() && popup._updateLayout) { popup._updateLayout(); popup._updatePosition(); }
+    if (popup && popup.isOpen() && popup._updateLayout) { popup._updateLayout(); popup._updatePosition(); centerPopup(popup); }
   });
 }
 schoolMarkers.forEach((m, j) => {
@@ -2116,13 +2120,26 @@ document.addEventListener("click", e => {
   });
 });
 
+// Pan so a popup sits in the middle of the map (top-aligned if it's taller than the map). Waits for
+// any running pan or zoom (e.g. after jumping to a school from a list) so the measurement is right.
+function centerPopup(popup) {
+  if (compact()) return; // phones show popups in the bottom sheet
+  const go = () => requestAnimationFrame(() => {
+    const el = popup.getElement(); if (!el || !popup.isOpen()) return;
+    const mr = map.getContainer().getBoundingClientRect(), pr = el.getBoundingClientRect();
+    const dx = pr.left + pr.width / 2 - (mr.left + mr.width / 2);
+    const dy = pr.height > mr.height - 16 ? pr.top - mr.top - 8 : pr.top + pr.height / 2 - (mr.top + mr.height / 2);
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) map.panBy([dx, dy]);
+  });
+  if (map._animatingZoom || (map._panAnim && map._panAnim._inProgress)) map.once("moveend", go); else go();
+}
 // bottom sheet wiring: Leaflet popups (houses, schools) are hidden on phones and shown in the sheet instead
 map.on("popupopen", e => { openPopup = e.popup; });
 map.on("popupclose", e => { if (openPopup === e.popup) openPopup = null; });
 map.on("popupopen", e => {
   const content = e.popup.getElement().querySelector(".leaflet-popup-content");
   if (compact()) { showSheet(content.innerHTML); fillNear($("sheet-body")); fillLines($("sheet-body")); fillZoneLine($("sheet-body")); }
-  else { fillNear(content); fillLines(content); fillZoneLine(content, e.popup); }
+  else { fillNear(content); fillLines(content); fillZoneLine(content, e.popup); if (content.querySelector(".school-pop")) centerPopup(e.popup); }
 });
 map.on("popupclose", () => { if (compact()) hideSheet(); });
 $("sheet-close").addEventListener("click", () => { map.closePopup(); hideSheet(); });
