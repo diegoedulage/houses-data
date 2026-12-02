@@ -109,6 +109,17 @@ rm -rf "$tmp"
 .venv/bin/python -I fetch_flood.py
 # Coal Authority coal mining risk areas (Development High and Low Risk Areas), ~33 MB
 .venv/bin/python -I fetch_ground.py
+# DfE school results (Explore Education Statistics, institution level): KS2 (~270 MB) and KS4 (~75 MB)
+mkdir -p data/raw/performance
+curl -sSfL -o data/raw/performance/ks2_institution.csv "https://explore-education-statistics.service.gov.uk/data-catalogue/data-set/f6cb50e9-0eca-4b1e-ac1a-6f6bb9d21a07/csv"
+curl -sSfL -o data/raw/performance/ks4_institution.csv "https://explore-education-statistics.service.gov.uk/data-catalogue/data-set/bf138f04-daa2-4759-b950-937a17a4c675/csv"
+# Crime: police.uk archive (latest 36 months, all forces, ~1.7 GB; only Cheshire is used: Greater
+# Manchester Police publishes no street-level data) and ONS council rates (Crime in England and Wales)
+mkdir -p data/raw/crime data/raw/census2021
+curl -sSfL -o data/raw/crime/police_latest.zip "https://data.police.uk/data/archive/latest.zip"
+curl -sSfL -A "Mozilla/5.0" -o data/raw/crime/pfa_tables_ye_june2026.xlsx "https://www.ons.gov.uk/file?uri=/peoplepopulationandcommunity/crimeandjustice/datasets/policeforceareadatatables/yearendingjune2026/pfatablesyejune2026.xlsx"
+# Census 2021 population per neighbourhood (for crime rates)
+curl -sSfL -o data/raw/census2021/ts001.zip "https://www.nomisweb.co.uk/output/census/2021/census2021-ts001.zip"
 
 # Layer 2: small extracts for the covered area (steps without raw data, e.g. EPC, keep their extract)
 .venv/bin/python -I make_extracts.py

@@ -87,6 +87,7 @@ for _, r in iod.iterrows():
         "region": REGIONS[r["Local Authority District code (2024)"]],
         "hood": msoa_name.get(lsoa_msoa.get(r["LSOA code (2021)"]), ""),
         "rank": int(r[col(DOMAINS["imd"], "Rank")]),
+        "ladcd": r["Local Authority District code (2024)"],
     }
     for key, label in DOMAINS.items():
         a[key] = int(r[col(label, "Decile")])
@@ -306,7 +307,25 @@ for i, a in enumerate(areas):
     a["sch"] = near
 n_priv = sum(s["sector"] == "Private" for s in schools)
 print(f"Schools: {len(schools) - n_priv:,} state and {n_priv:,} private in or near the covered areas")
-(OUT / "schools.js").write_text("window.GM_SCHOOLS=" + json.dumps(schools, separators=(",", ":")) + ";")
+# DfE results (make_extracts.py performance): KS2 for primaries, KS4 (GCSE) for secondaries
+perf_eng = None
+if (EXT / "schools" / "performance.parquet").exists():
+    pf = pd.read_parquet(EXT / "schools" / "performance.parquet").set_index("urn")
+    perf_eng = json.loads((EXT / "schools" / "performance_england.json").read_text())
+    rnd = lambda v: None if pd.isna(v) else round(float(v), 1)
+    n_perf = 0
+    for s_ in schools:
+        if str(s_["urn"]) not in pf.index:
+            continue
+        r = pf.loc[str(s_["urn"])]
+        ks2 = [rnd(r.ks2_exp), rnd(r.ks2_high)] if s_["phase"] in ("P", "PS") and pd.notna(r.ks2_exp) else None
+        ks4 = [rnd(r.a8), rnd(r.em95), rnd(r.em94)] if s_["phase"] in ("S", "PS") and pd.notna(r.a8) and s_["sector"] == "State" else None
+        if ks2 or ks4:
+            s_["res"] = {k: v for k, v in (("ks2", ks2), ("ks4", ks4)) if v}
+            n_perf += 1
+    print(f"School results: {n_perf:,} schools with KS2 or KS4 results")
+(OUT / "schools.js").write_text("window.GM_SCHOOLS=" + json.dumps(schools, separators=(",", ":")) + ";"
+                                + "window.GM_RESULTS_ENGLAND=" + json.dumps(perf_eng) + ";")
 
 # Nearest-school zones: for each state primary and secondary, the part of the covered areas that is
 # closer to it (straight line) than to any other school of that phase. A rough stand-in for
@@ -651,6 +670,57 @@ for i, a in enumerate(areas):
         a[name] = round(float((noise_src[key][placed] >= 4).mean()) * 100, 1) if placed.any() else None
     a["flood"] = round(float(((flood_r[placed] >= 2) | (flood_s[placed] >= 2)).mean()) * 100) if placed.any() else None
 
+# ---------------------------------------------------------------- commute (make_extracts.py commute)
+# minutes to Manchester city centre by bus/tram, arriving by 09:00 (no trains: no open rail timetable),
+# and buses/trams per hour leaving stops within 400 m, 07:00-09:00
+if (EXT / "commute.parquet").exists():
+    cm = pd.read_parquet(EXT / "commute.parquet").set_index("lsoa21cd")
+    for a in areas:
+        if a["code"] in cm.index:
+            r = cm.loc[a["code"]]
+            a["ptph"] = int(r.pt_per_hour)
+            if pd.notna(r.commute_min):
+                a["cc"] = int(r.commute_min)
+    print(f"Commute: {sum('cc' in a for a in areas):,} areas with a bus/tram time to the city centre")
+
+# ---------------------------------------------------------------- crime (make_extracts.py crime)
+# Cheshire: police.uk street-level crime, last 12 months per neighbourhood by group, rate per 1,000
+# residents (Census 2021) and change on the 12 months before. Greater Manchester Police publishes no
+# street-level data, so every area also gets its council's ONS rates (in data.js "crimeCouncil").
+CRIME_GROUPS = {"Violence and sexual offences": "violence", "Anti-social behaviour": "asb", "Burglary": "burglary",
+                "Vehicle crime": "vehicle", "Shoplifting": "theft", "Other theft": "theft", "Theft from the person": "theft",
+                "Bicycle theft": "theft", "Robbery": "robbery", "Criminal damage and arson": "damage", "Drugs": "drugs",
+                "Public order": "publicorder", "Possession of weapons": "other", "Other crime": "other"}
+crime_council, crime_meta = None, None
+if (EXT / "crime" / "police_uk_lsoa_month.parquet").exists():
+    pcr = pd.read_parquet(EXT / "crime" / "police_uk_lsoa_month.parquet")
+    pop = pd.read_parquet(EXT / "population.parquet").set_index("lsoa21cd").population
+    months = sorted(pcr.month.unique())
+    last12, prev12 = months[-12:], months[-24:-12]
+    pcr["g"] = pcr.type.map(CRIME_GROUPS).fillna("other")
+    cur = pcr[pcr.month.isin(last12)]
+    by = cur.pivot_table(index="lsoa21cd", columns="g", values="n", aggfunc="sum", fill_value=0)
+    crimes_only = cur[cur.g != "asb"].groupby("lsoa21cd").n.sum()
+    prev = pcr[pcr.month.isin(prev12) & (pcr.g != "asb")].groupby("lsoa21cd").n.sum()
+    ches = [a for a in areas if a["region"] == "Cheshire"]
+    tot_pop = sum(int(pop.get(a["code"], 0)) for a in ches)
+    for a in ches:
+        p_ = int(pop.get(a["code"], 0))
+        if not p_:
+            continue
+        row = by.loc[a["code"]] if a["code"] in by.index else pd.Series(dtype=float)
+        n_all = int(crimes_only.get(a["code"], 0))
+        a["cr"] = {"rate": round(n_all / p_ * 1000, 1), "n": n_all, "pop": p_,
+                   "prev": int(prev.get(a["code"], 0)),
+                   "g": {g: int(row.get(g, 0)) for g in ["violence", "asb", "burglary", "vehicle", "theft", "damage", "drugs", "robbery", "publicorder", "other"]}}
+    ches_total = by.loc[by.index.isin([a["code"] for a in ches])].sum()
+    crime_meta = {"from": last12[0], "to": last12[-1],
+                  "cheshire": {"rate": round(float(crimes_only[crimes_only.index.isin([a["code"] for a in ches])].sum()) / tot_pop * 1000, 1),
+                               "g": {g: round(float(v) / tot_pop * 1000, 2) for g, v in ches_total.items()}}}
+    crime_council = json.loads((EXT / "crime" / "council_rates.json").read_text())
+    print(f"Crime: {sum('cr' in a for a in areas):,} Cheshire areas with police.uk crime ({last12[0]} to {last12[-1]}); "
+          f"Cheshire {crime_meta['cheshire']['rate']} crimes per 1,000 residents; council rates for {len(crime_council) - 2} councils")
+
 POSTCODES = sorted(sales.postcode.unique())      # sale postcodes, for postcode search and filtering
 # Every other postcode in the covered areas (no sale since SALES_FROM: new builds, flats not yet resold,
 # businesses), so the search can still find it and show its neighbourhood. site/allpc.js, loaded on
@@ -673,6 +743,8 @@ data = {
     "noiseColors": NOISE_COLORS,
     "floodBands": FLOOD_BANDS,
     "floodColors": FLOOD_COLORS,
+    "crimeCouncil": crime_council,
+    "crimeMeta": crime_meta,
     "sales": {
         "a": [idx[c] for c in sales.lsoa21cd],
         "p": sales.price.tolist(),
