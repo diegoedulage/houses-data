@@ -13,6 +13,7 @@ Outputs (site/):
   zones.js       nearest-school zones (state primaries and secondaries), loaded when shown
   coal.js        coal mining risk areas (Coal Authority), loaded when shown
   clay.js        clay shrink-swell 5 km hexagons (BGS GeoSure), loaded when shown
+  allpc.js       postcodes with no sales, so the search finds them (loaded on first postcode search)
 
 Run:  .venv/bin/python -I build_data.py
 """
@@ -651,6 +652,14 @@ for i, a in enumerate(areas):
     a["flood"] = round(float(((flood_r[placed] >= 2) | (flood_s[placed] >= 2)).mean()) * 100) if placed.any() else None
 
 POSTCODES = sorted(sales.postcode.unique())      # sale postcodes, for postcode search and filtering
+# Every other postcode in the covered areas (no sale since SALES_FROM: new builds, flats not yet resold,
+# businesses), so the search can still find it and show its neighbourhood. site/allpc.js, loaded on
+# first postcode search: [[area index, "PC1|PC2|..."], ...].
+_np = lookup[lookup.lsoa21cd.isin(idx) & ~lookup.pcds.isin(set(POSTCODES))]
+_np = _np.assign(a=_np.lsoa21cd.map(idx)).sort_values(["a", "pcds"])
+(OUT / "allpc.js").write_text("window.GM_ALLPC=" + json.dumps([[int(a), "|".join(g.pcds)] for a, g in _np.groupby("a")],
+                                                                separators=(",", ":")) + ";")
+print(f"Postcodes without sales (searchable): {len(_np):,}")
 pc_index = {p: i for i, p in enumerate(POSTCODES)}
 
 data = {

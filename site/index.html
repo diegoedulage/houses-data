@@ -572,9 +572,17 @@ const PCS = D.postcodes || [];
 let placeAny = false, hoodAreas = new Set(), pcAreas = new Set(), pcSel = null;
 const pcNorm = t => t.toUpperCase().replace(/\s+/g, " ").trim();
 const pcMatches = (q, p) => !q.includes(" ") ? p.slice(0, p.indexOf(" ")) === q : q.length < p.length ? p.startsWith(q) : p === q;
-const pcKind = q => !q.includes(" ") ? "postcode district" : q.split(" ")[1].length < 3 ? "postcode sector" : "postcode";
+const pcKind = q => !q.includes(" ") ? "postcode district" : q.split(" ")[1].length < 3 ? "postcode sector" : noSalePc(q) != null ? "postcode, no sales: showing its neighbourhood" : "postcode";
+// Postcodes with no sales since 2023 (site/allpc.js, loaded on first postcode search): postcode -> area.
+// Picking one shows its whole neighbourhood, as the postcode alone has no sales to show.
+let NOPC = null, nopcLoading = null;
+const loadNoPc = () => NOPC ? Promise.resolve() : (nopcLoading ||= loadScript("allpc.js").then(() => {
+  NOPC = new Map(); for (const [a, list] of window.GM_ALLPC) for (const p of list.split("|")) NOPC.set(p, a);
+}));
+const noSalePc = k => NOPC && NOPC.has(k) ? NOPC.get(k) : null;
 function computePlace() {
   hoodAreas = new Set(state.hoods.length ? A.filter(a => state.hoods.includes(hoodKey(a))).map(a => a._i) : []);
+  for (const k of state.pcs) { const a = noSalePc(k); if (a != null) hoodAreas.add(a); }
   pcSel = null; pcAreas = new Set();
   if (state.pcs.length) {
     pcSel = new Uint8Array(PCS.length);
@@ -683,7 +691,7 @@ F.zones.set(state.zones, false);
 
 // ---------- "i" explanations for each filter and map layer
 const INFO = {
-  "l-hood": ["Neighbourhood or postcode", `<p>Shows only the places you pick. Type a neighbourhood name, or a postcode at any level: a district (M20), a sector (M20 2) or a full postcode (M20 2AA). You can pick several.</p>
+  "l-hood": ["Neighbourhood or postcode", `<p>Shows only the places you pick. Type a neighbourhood name, or a postcode at any level: a district (M20), a sector (M20 2) or a full postcode (M20 2AA), with or without the space. You can pick several. A postcode with no sales since 2023 (new builds, homes not resold) still shows up and takes you to its whole neighbourhood.</p>
     <p>Neighbourhoods are the ONS's small areas (LSOAs, about 1,500 people each), named after the House of Commons Library's local names. The map zooms to your picks and shows each home sold.</p>`],
   "l-lad": ["Area", `<p>Limits everything to one or more councils (local authorities). Nothing ticked means all of Greater Manchester and Cheshire.</p>`],
   "l-type": ["Property type", `<p>The type recorded by HM Land Registry when the home was sold: detached, semi-detached, terraced, or flat/maisonette. Nothing ticked means all types.</p>`],
@@ -1405,7 +1413,8 @@ const pcSort = (a, b) => a.length - b.length || a.localeCompare(b, "en", { numer
 function postcodeMatches(q) {
   let up = pcNorm(q);
   if (!/^[A-Z]{1,2}\d/.test(up)) return [];
-  if (!up.includes(" ") && !PC_DISTRICTS.some(d => d.startsWith(up))) {
+  if (!up.includes(" ") && /^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$/.test(up)) up = up.slice(0, -3) + " " + up.slice(-3); // full postcode: the last 3 are the inward code
+  else if (!up.includes(" ") && !PC_DISTRICTS.some(d => d.startsWith(up))) {
     // typed without the space ("M202", "M202AA"): split after the longest district it starts with
     const out = PC_DISTRICTS.filter(d => up.startsWith(d) && up.length > d.length).sort((x, y) => y.length - x.length)[0];
     if (out) up = out + " " + up.slice(out.length);
@@ -1419,7 +1428,14 @@ function postcodeMatches(q) {
     keys = inw.length < 1 ? [] : [...new Set(PCS.filter(p => p.startsWith(out + " " + inw[0])).map(p => p.slice(0, out.length + 2)))].filter(k => k.startsWith(up));
     keys = keys.concat(PCS.filter(p => p.startsWith(up)).sort());
   }
-  return [...new Set(keys)].map(k => ({ kind: "pc", key: k, name: k, sub: `${pcKind(k)} · ${(PC_COUNT.get(k) || 0).toLocaleString("en-GB")} sale${PC_COUNT.get(k) === 1 ? "" : "s"}` }));
+  const found = [...new Set(keys)].map(k => ({ kind: "pc", key: k, name: k, sub: `${pcKind(k)} · ${(PC_COUNT.get(k) || 0).toLocaleString("en-GB")} sale${PC_COUNT.get(k) === 1 ? "" : "s"}` }));
+  // a full postcode with no sales since 2023: still findable, it leads to its neighbourhood
+  const full = /^[A-Z]{1,2}\d[A-Z\d]? \d[A-Z]{2}$/.test(up) ? up : null;
+  if (full && !found.some(m => m.key === full) && noSalePc(full) != null) {
+    const a = A[noSalePc(full)];
+    found.unshift({ kind: "pc", key: full, name: full, sub: `postcode · no sales since ${fmtDate(0).slice(-4)} · in ${a.hood}, ${a.lad}: shows the whole neighbourhood` });
+  }
+  return found;
 }
 const isPicked = m => m.kind === "pc" ? state.pcs.includes(m.key) : state.hoods.includes(m.key);
 function hoodSuggest(q, keepActive) {
@@ -1428,6 +1444,8 @@ function hoodSuggest(q, keepActive) {
     .sort((a, b) => (b.search.startsWith(t) - a.search.startsWith(t)) || a.name.localeCompare(b.name))
     .map(h => ({ kind: "hood", key: h.key, name: h.name, sub: `${h.lad} · ${h.idx.length} area${h.idx.length > 1 ? "s" : ""}` }));
   const all = (t ? postcodeMatches(q) : []).concat(hoods);
+  if (!NOPC && /^[A-Z]{1,2}\d/i.test(q.trim())) // load postcodes without sales, then refresh this list
+    loadNoPc().then(() => { if ($("hood-input").value === q) hoodSuggest(q, hoodActive >= 0); }); // highlight the first row if none was
   hoodTotal = all.length; hoodMatches = all.slice(0, HOOD_MAX);
   if (!keepActive) hoodActive = hoodRows() ? 0 : -1;
   const nPicked = state.hoods.length + state.pcs.length, allOn = hoodMatches.length && hoodMatches.every(isPicked);
@@ -1439,7 +1457,7 @@ function hoodSuggest(q, keepActive) {
     <span class="cb" aria-hidden="true"></span><span>${esc(m.name)} <small>· ${esc(m.sub)}</small></span></li>`));
   list.innerHTML = rows.join("")
     + (hoodTotal > HOOD_MAX ? `<li aria-disabled="true" class="info"><small>Showing ${HOOD_MAX} of ${hoodTotal}: type more to narrow down</small></li>` : "")
-    + (!hoodMatches.length && t ? `<li aria-disabled="true" class="info"><small>No neighbourhood or postcode with sales matches "${esc(q)}"</small></li>` : "")
+    + (!hoodMatches.length && t ? `<li aria-disabled="true" class="info"><small>No neighbourhood or postcode in Greater Manchester or Cheshire matches "${esc(q)}"</small></li>` : "")
     + (hoodMatches.length ? `<li aria-disabled="true" class="info foot"><small>${nPicked ? `${nPicked} picked` : "Tick one or more"}</small><button type="button" class="link" data-hood-done>Done</button></li>` : "");
   list.hidden = !t;
   $("hood-input").setAttribute("aria-expanded", !list.hidden);
@@ -1470,7 +1488,7 @@ $("hood-input").addEventListener("keydown", e => {
     e.preventDefault(); if (!n) return;
     hoodActive = (hoodActive + (e.key === "ArrowDown" ? 1 : -1) + n) % n;
     hoodSuggest($("hood-input").value, true);
-  } else if (e.key === "Enter" || (e.key === " " && hoodActive >= 0 && !$("hood-list").hidden)) {
+  } else if (e.key === "Enter") { // (Space types a space: postcodes and names have them)
     e.preventDefault(); if (hoodActive >= 0) hoodToggle(hoodActive);
   } else if (e.key === "Escape") hoodClose();
 });
@@ -2265,6 +2283,8 @@ function render() {
   renderLabels(); renderLegend(); renderSchools(); renderStops(); renderNoise(); renderFlood(); renderCoal(); renderAmenities(); renderZones(); updateSummaries(); renderHoodChips(); renderTrend(); renderTiles(); renderBars(); renderScatter(); renderArea();
 }
 render();
+// a saved pick that is a postcode without sales needs the full postcode list to find its neighbourhood
+if (state.pcs.some(k => k.split(" ")[1]?.length === 3 && !PCS.includes(k))) loadNoPc().then(() => { lastLad = null; render(); });
 })();
 </script>
 </body>
