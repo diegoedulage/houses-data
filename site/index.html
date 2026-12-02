@@ -264,11 +264,13 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
 .results { padding-bottom: 6px; border-bottom: 1px solid var(--grid); }
 .res-h { font-size: 12px; font-weight: 600; }
 /* find areas for me */
-.find { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 45%), 1fr)); gap: 10px 14px; margin: 6px 0 10px; font-size: 12px; }
-.find label { display: flex; flex-direction: column; gap: 3px; color: var(--ink-2); }
+.find { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(170px, 45%), 1fr)); align-items: end; gap: 10px 14px; margin: 6px 0 10px; font-size: 12px; }
+.find label { display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; color: var(--ink-2); }
+.find label > select { width: 100%; box-sizing: border-box; }
 .find select { font: inherit; padding: 5px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--ink); }
 .find .wide { grid-column: 1 / -1; }
-.find-top { display: grid; grid-template-columns: auto 1fr auto auto; gap: 4px 10px; font-size: 12px; align-items: baseline; }
+.find-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 28px; margin-top: 4px; }
+.find-top { display: grid; align-content: start; grid-template-columns: auto 1fr auto auto; gap: 4px 10px; font-size: 12px; align-items: baseline; }
 .find-top .n { color: var(--muted); font-variant-numeric: tabular-nums; }
 .find-top b.sc { font-variant-numeric: tabular-nums; }
 .sharebar { display: flex; gap: 10px; align-items: baseline; margin: -4px 0 12px; font-size: 12px; }
@@ -2668,16 +2670,17 @@ function renderFind() {
   const f = state.find, w = f.w || {}, box = $("find");
   const opt = (vals, cur, lab) => vals.map(v => `<option value="${v}"${+cur === v ? " selected" : ""}>${lab(v)}</option>`).join("");
   box.innerHTML = `
-    <label>Budget <span class="note">(median price, current filters)</span><select data-find="budget">${opt(BUDGETS, f.budget || 0, v => v ? "Up to " + gbpK(v) : "Any")}</select></label>
-    <label>Bus/tram to Manchester city centre<select data-find="commute">${opt(COMMUTES, f.commute || 0, v => v ? `Up to ${v} min` : "Any")}</select></label>
+    <label title="The neighbourhood's median sold price, for the homes matching your filters (type, period…)">Budget<select data-find="budget">${opt(BUDGETS, f.budget || 0, v => v ? "Up to " + gbpK(v) : "Any")}</select></label>
+    <label title="Bus or Metrolink to Manchester city centre, arriving by 9am on a weekday (trains not included yet)">Bus/tram to city centre<select data-find="commute">${opt(COMMUTES, f.commute || 0, v => v ? `Up to ${v} min` : "Any")}</select></label>
     ${FIND.map(([k, lab, tip]) => `<label title="${esc(tip)}">${lab}<select data-find-w="${k}">${opt([0, 1, 2], w[k] || 0, v => W_LABEL[v])}</select></label>`).join("")}
     <div class="wide" id="find-out"></div>`;
   const out = $("find-out");
-  if (!findActive()) { out.innerHTML = `<p class="note">Choose what matters to you: the map then colours every neighbourhood by how well it matches (0–100) and the best ones are listed here. Trains aren't in the commute times yet.</p>`; return; }
-  const top = A.map((a, i) => [matchScore[i], i]).filter(([v, i]) => v != null && inScope(A[i])).sort((x, y) => y[0] - x[0]).slice(0, 10);
+  if (!findActive()) { out.innerHTML = `<p class="note">Choose what matters to you: the map then colours every neighbourhood by how well it matches (0–100) and the best 20 are listed here. Trains aren't in the commute times yet.</p>`; return; }
+  const top = A.map((a, i) => [matchScore[i], i]).filter(([v, i]) => v != null && inScope(A[i])).sort((x, y) => y[0] - x[0]).slice(0, 20);
   out.innerHTML = top.length ? `<div class="row"><b>Best matches</b><button type="button" class="link" data-find-clear>Clear priorities</button></div>
-    <div class="find-top">${top.map(([v, i], n) => `<span class="n">${n + 1}</span><span><a href="#" data-pick-area="${i}">${esc(A[i].hood || A[i].name)}</a> <span class="note">${esc(A[i].name)}</span></span>
-      <span class="note">${agg[i].median != null ? gbpK(agg[i].median) : "–"}</span><b class="sc">${Math.round(v)}</b>`).join("")}</div>
+    <div class="find-cols">${[top.slice(0, 10), top.slice(10, 20)].filter(c => c.length).map((col, c) => `<div class="find-top">${col.map(([v, i], n) =>
+      `<span class="n">${c * 10 + n + 1}</span><span><a href="#" data-pick-area="${i}">${esc(A[i].hood || A[i].name)}</a> <span class="note">${esc(A[i].name)}</span></span>
+      <span class="note">${agg[i].median != null ? gbpK(agg[i].median) : "–"}</span><b class="sc">${Math.round(v)}</b>`).join("")}</div>`).join("")}</div>
     <p class="note">Scores rank each neighbourhood against all others in Greater Manchester &amp; Cheshire on the things you chose. A guide to where to look, not a verdict: visit, and check schools' admissions and the home itself.</p>`
     : `<div class="row"><b>No neighbourhood fits these limits.</b><button type="button" class="link" data-find-clear>Clear priorities</button></div>`;
 }
