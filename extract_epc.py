@@ -29,7 +29,10 @@ from pipeline_common import LADS, RAW  # noqa: E402
 EPC = RAW / "epc"
 COLS = ["address1", "address2", "address3", "postcode", "local_authority", "uprn", "lodgement_date",
         "current_energy_rating", "current_energy_efficiency", "total_floor_area", "number_habitable_rooms",
-        "construction_age_band", "built_form", "property_type", "tenure", "main_fuel"]
+        "construction_age_band", "built_form", "property_type", "tenure", "main_fuel",
+        # running costs and efficiency (energy costs, heating, insulation)
+        "heating_cost_current", "hot_water_cost_current", "lighting_cost_current", "potential_energy_rating",
+        "mainheat_description", "mains_gas_flag", "walls_energy_eff", "roof_energy_eff", "windows_energy_eff", "photo_supply"]
 OUT = EPC / "epc_covered.parquet"
 
 ap = argparse.ArgumentParser()

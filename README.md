@@ -129,6 +129,20 @@ Crime: police.uk street-level crime for Cheshire (last 12 months per neighbourho
 residents from Census 2021). Greater Manchester Police has not published street-level crime since
 2019, so every area also shows its council's ONS recorded crime rates against England.
 
+Who lives here: Census 2021 per neighbourhood (`make_extracts.py census2021`): age, households,
+tenure, cars, travel to work (during lockdowns), qualifications, occupations, health and ethnic
+groups, against the Greater Manchester & Cheshire average.
+
+Homes & costs: price growth from repeat sales of the same home (median % a year, sales at least 4
+years apart), homes sold per 100 households a year, EPC energy (share C or better, main heating,
+running costs on certificates since 2023; per home: the certificate's running costs, heating, potential
+rating, solar), council tax bands per neighbourhood (VOA) and charges per band (MHCLG 2026/27), and
+gigabit broadband (Ofcom, by postcode).
+
+Environment & safety: Defra background NO2 and PM2.5 (1 km, 2026), DfT injury collisions (last 5
+years: severity, pedestrians, cyclists), conservation areas and listed buildings (planning.data.gov.uk),
+all also as "More on map" layers (`site/layers.js`). GP surgeries carry their CQC rating.
+
 Flood risk: the Environment Agency's National Flood Risk Assessment (2025), rivers and sea and
 surface water, read from map tiles (`fetch_flood.py`) at each home's 10 m square (taking the highest band nearby
 mostly picks up roads, where surface water runs). Bands are annual chances of flooding:

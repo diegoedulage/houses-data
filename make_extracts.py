@@ -13,6 +13,7 @@ terms). They are used here only to match certificates to sales; the extract keep
 facts (floor area, rooms, rating, build period, UPRN), keyed by Land Registry transaction ID.
 """
 import argparse
+import io
 import json
 import re
 import shutil
@@ -114,6 +115,31 @@ def analysed_sales(since=SALES_FROM):
     return df[df.category == "A"]
 
 
+HEAT_TYPES = ["Mains gas", "Electric storage heaters", "Electric heating", "Heat pump", "Oil boiler", "LPG",
+              "Communal or district heating", "Other"]
+
+
+def heat_type(desc, fuel):
+    """EPC main heating, grouped: index into HEAT_TYPES. The description decides; the fuel only
+    fills gaps (its text says "(not community)" for ordinary homes, so match "(community)" exactly)."""
+    d, f = desc.lower(), fuel.lower()
+    if "heat pump" in d:
+        return 3
+    if "community scheme" in d or ("(community)" in f and "not community" not in f):
+        return 6
+    if "storage heater" in d:
+        return 1
+    if "mains gas" in d or (("boiler" in d or "warm air" in d) and "gas" in f and "lpg" not in f and "bottled" not in f):
+        return 0
+    if "oil" in d or f.startswith("oil"):
+        return 4
+    if "lpg" in d or "lpg" in f or "bottled" in f:
+        return 5
+    if "electric" in d or "electric" in f:
+        return 2
+    return 7
+
+
 def step_epc():
     """Match every standard sale since 1995 to its EPC and keep only the matched facts.
 
@@ -132,10 +158,24 @@ def step_epc():
     epc["nums"] = epc.full.map(lambda t: frozenset(NUM.findall(t)))
     epc["area"] = pd.to_numeric(epc.total_floor_area, errors="coerce")
     epc["rooms"] = pd.to_numeric(epc.number_habitable_rooms, errors="coerce")
+    # running costs on the certificate (heating + hot water + lighting, £ a year at the prices when
+    # it was assessed), heating type, fabric efficiency (0 very poor .. 4 very good) and solar panels
+    if "heating_cost_current" in epc:
+        epc["cost"] = sum(pd.to_numeric(epc[c], errors="coerce").fillna(0)
+                          for c in ["heating_cost_current", "hot_water_cost_current", "lighting_cost_current"])
+        epc["heat"] = [heat_type(d, f) for d, f in zip(epc.mainheat_description.fillna(""), epc.main_fuel.fillna(""))]
+        EFF = {"Very Poor": 0, "Poor": 1, "Average": 2, "Good": 3, "Very Good": 4}
+        for c in ["walls_energy_eff", "roof_energy_eff", "windows_energy_eff"]:
+            epc[c[:-11]] = epc[c].map(EFF).fillna(-1).astype(int)
+        epc["pv"] = (pd.to_numeric(epc.photo_supply, errors="coerce").fillna(0) > 0).astype(int)
+    else:
+        epc["cost"], epc["heat"], epc["walls"], epc["roof"], epc["windows"], epc["pv"] = 0, -1, -1, -1, -1, 0
+        epc["potential_energy_rating"] = ""
     # stable, fully specified order so ties (same lodgement date) always resolve the same way
     epc = epc.sort_values(["lodgement_date", "full", "uprn", "total_floor_area"], kind="mergesort", na_position="first")
     by_pc = {pc: g[["full", "nums", "lodgement_date", "area", "rooms", "current_energy_rating",
-                    "construction_age_band", "uprn"]].to_numpy() for pc, g in epc.groupby("postcode")}
+                    "construction_age_band", "uprn", "cost", "potential_energy_rating", "heat", "walls", "roof",
+                    "windows", "pv"]].to_numpy() for pc, g in epc.groupby("postcode")}
     rows = []
     for r in sales.itertuples():
         cands = by_pc.get(r.postcode)
@@ -156,8 +196,12 @@ def step_epc():
         if best is not None:
             rows.append((r.id, int(r.date[:4]), int(round(best[3])), int(best[4]) if best[4] == best[4] else 0,
                          RATINGS.index(best[5]) if best[5] in RATINGS else -1, age_band(best[6]),
-                         str(best[7]).split(".")[0] if isinstance(best[7], str) else ""))
-    out = pd.DataFrame(rows, columns=["id", "year", "floor_m2", "rooms", "rating", "age_band", "uprn"])
+                         str(best[7]).split(".")[0] if isinstance(best[7], str) else "",
+                         int(best[8]) if best[8] == best[8] else 0, int(best[2][:4]) if isinstance(best[2], str) else 0,
+                         RATINGS.index(best[9]) if best[9] in RATINGS else -1, int(best[10]), int(best[11]), int(best[12]),
+                         int(best[13]), int(best[14])))
+    out = pd.DataFrame(rows, columns=["id", "year", "floor_m2", "rooms", "rating", "age_band", "uprn",
+                                      "cost", "cost_year", "potential", "heat", "walls", "roof", "windows", "pv"])
     print(f"  EPC matched: {len(out) / len(sales):.0%} of {len(sales):,} sales")
     # one file per sale year: an update rewrites only the years whose matches changed
     old = EXT / "epc_matches.parquet"
@@ -432,6 +476,278 @@ def step_crime():
         t = t[t[code].isin(lsoas)][[code, tot]].set_axis(["lsoa21cd", "population"], axis=1)
         write(t, "population.parquet")
     return True
+
+
+def step_census2021():
+    """Census 2021 neighbourhood profile (Nomis bulk tables, LSOA level; download_data.sh): shares of
+    residents or households, in %, for the covered LSOAs. Column groups are found by their labels."""
+    d = RAW / "census2021"
+    need = ["ts007a", "ts003", "ts054", "ts045", "ts061", "ts067", "ts037", "ts021", "ts062"]
+    if not all((d / f"{t}.zip").exists() for t in need):
+        return False
+    lsoas = set(pd.read_parquet(EXT / "postcodes.parquet", columns=["lsoa21cd"]).lsoa21cd)
+
+    def table(t):
+        with zipfile.ZipFile(d / f"{t}.zip") as z:
+            df = pd.read_csv(z.open(f"census2021-{t}-lsoa.csv"))
+        df = df[df["geography code"].isin(lsoas)].set_index("geography code")
+        return df.drop(columns=["date", "geography"]).rename(columns=lambda c: re.sub(r";\s*measures: Value$", "", c))
+
+    def col(df, *ends):  # sum of the columns whose label ends with any of the given texts
+        cs = [c for c in df.columns if any(c.endswith(e) for e in ends)]
+        assert cs, (ends, list(df.columns)[:5])
+        return df[cs].sum(axis=1)
+
+    pct = lambda part, total: (part / total * 100).round(1)
+    out = pd.DataFrame(index=sorted(lsoas))
+    a = table("ts007a")
+    tot = a.filter(like="Total").iloc[:, 0]
+    bands = [c for c in a.columns if "Aged" in c]
+    out["age_0_15"] = pct(col(a, "4 years and under", "5 to 9 years", "10 to 14 years"), tot)
+    out["age_16_29"] = pct(col(a, "15 to 19 years", "20 to 24 years", "25 to 29 years"), tot)
+    out["age_30_64"] = pct(col(a, *[f"{x} to {x + 4} years" for x in range(30, 65, 5)]), tot)
+    out["age_65"] = pct(col(a, "65 to 69 years", "70 to 74 years", "75 to 79 years", "80 to 84 years", "85 years and over"), tot)
+    lo = np.array([0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85])
+    cum = a[bands].cumsum(axis=1).values / tot.values[:, None]
+    k = (cum >= 0.5).argmax(axis=1)
+    prev = np.where(k > 0, cum[np.arange(len(k)), k - 1], 0)
+    share = a[bands].values[np.arange(len(k)), k] / tot.values
+    out.loc[a.index, "median_age"] = np.round(lo[k] + (0.5 - prev) / np.where(share > 0, share, 1) * 5).astype(int)
+    h = table("ts003")
+    ht = h.filter(like="Total").iloc[:, 0]
+    out["households"] = ht
+    out["hh_single"] = pct(col(h, "One person household"), ht)
+    out["hh_children"] = pct(col(h, "couple: Dependent children", "With dependent children"), ht)
+    out["hh_66"] = pct(col(h, "One person household: Aged 66 years and over", "All aged 66 years and over"), ht)
+    t = table("ts054")
+    tt = t.filter(like="Total").iloc[:, 0]
+    out["own_outright"] = pct(col(t, "Owned: Owns outright"), tt)
+    out["own_mortgage"] = pct(col(t, "Owns with a mortgage or loan", "Shared ownership: Shared ownership"), tt)
+    out["rent_social"] = pct(col(t, "Tenure of household: Social rented"), tt)
+    out["rent_private"] = pct(col(t, "Tenure of household: Private rented"), tt)
+    c = table("ts045")
+    ct = c.filter(like="Total").iloc[:, 0]
+    out["no_car"] = pct(col(c, "No cars or vans in household"), ct)
+    out["cars_2"] = pct(col(c, "2 cars or vans in household", "3 or more cars or vans in household"), ct)
+    w = table("ts061")
+    wt = w.filter(like="Total").iloc[:, 0]
+    out["work_home"] = pct(col(w, "Work mainly at or from home"), wt)
+    out["work_car"] = pct(col(w, "Driving a car or van", "Passenger in a car or van"), wt)
+    out["work_bus"] = pct(col(w, "minibus or coach"), wt)
+    out["work_train"] = pct(col(w, "Method of travel to workplace: Train"), wt)
+    out["work_tram"] = pct(col(w, " tram"), wt)
+    out["work_walk_cycle"] = pct(col(w, "On foot", "Bicycle"), wt)
+    q = table("ts067")
+    qt = q.filter(like="Total").iloc[:, 0]
+    out["degree"] = pct(col(q, "Level 4 qualifications and above"), qt)
+    out["no_quals"] = pct(col(q, "No qualifications"), qt)
+    g = table("ts037")
+    gt = g.filter(like="Total").iloc[:, 0]
+    out["health_good"] = pct(col(g, "Very good health", "General health: Good health"), gt)
+    out["health_bad"] = pct(col(g, "Bad health", "Very bad health"), gt)
+    e = table("ts021")
+    et = e.filter(like="Total").iloc[:, 0]
+    top = lambda key: [cc for cc in e.columns if re.fullmatch(rf"Ethnic group: {key}", cc)]
+    for name, key in [("eth_white", "White"), ("eth_asian", "Asian, Asian British or Asian Welsh"),
+                      ("eth_black", "Black, Black British, Black Welsh, Caribbean or African"),
+                      ("eth_mixed", "Mixed or Multiple ethnic groups"), ("eth_other", "Other ethnic group")]:
+        cs = top(key)
+        assert cs, (key, [cc for cc in e.columns if cc.count(":") == 1])
+        out[name] = pct(e[cs[0]], et)
+    n = table("ts062")
+    nt = n.filter(like="Total").iloc[:, 0]
+    out["prof"] = pct(col(n, "administrative and professional occupations"), nt)
+    out["students"] = pct(col(n, "L15 Full-time students"), nt)
+    out.index.name = "lsoa21cd"
+    write(out.reset_index(), "census2021_lsoa.parquet")
+    return True
+
+
+def step_environment():
+    """Air quality, broadband and road safety, for the covered areas.
+      air   Defra background maps (base 2021, projected for 2026), annual mean NO2 and PM2.5 per 1 km
+            square (download_data.sh): kept as a grid of squares (x, y = BNG centre).
+      broadband  Ofcom Connected Nations (January 2026), per postcode: % of premises with gigabit-capable
+            broadband, with 300 Mbit/s+ available, and unable to get decent (10 Mbit/s) broadband.
+      roads DfT road safety data, last 5 years: injury collisions (location, severity, neighbourhood) and,
+            per collision, whether a pedestrian or cyclist was hurt."""
+    done = False
+    lsoas = set(pd.read_parquet(EXT / "postcodes.parquet", columns=["lsoa21cd"]).lsoa21cd)
+    pcs = set(pd.read_parquet(EXT / "postcodes.parquet", columns=["pcds"]).pcds)
+    a = RAW / "air"
+    if (a / "bg_no2_2026.csv").exists() and (a / "bg_pm25_2026.csv").exists():
+        def grid(f, col):
+            lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
+            head = next(i for i, l in enumerate(lines) if l.startswith("Local_Auth_Code"))
+            g = pd.read_csv(io.StringIO("\n".join(lines[head:])))
+            return g[["x", "y", next(c for c in g.columns if c.startswith(col))]].set_axis(["x", "y", col], axis=1)
+        air = grid(a / "bg_no2_2026.csv", "Total_NO2").merge(grid(a / "bg_pm25_2026.csv", "Total_PM2.5"), on=["x", "y"])
+        air.columns = ["x", "y", "no2", "pm25"]
+        geo = json.loads((EXT / "lsoa_2021.geojson").read_text())
+        to_bng = Transformer.from_crs(4326, 27700, always_xy=True)
+        xs = np.concatenate([np.array(to_bng.transform(*np.array(p[0]).T)).T for f in geo["features"]
+                             for p in ([f["geometry"]["coordinates"]] if f["geometry"]["type"] == "Polygon" else f["geometry"]["coordinates"])])
+        air = air[air.x.between(xs[:, 0].min() - 2000, xs[:, 0].max() + 2000) & air.y.between(xs[:, 1].min() - 2000, xs[:, 1].max() + 2000)]
+        write(air.round(2), "environment/air_2026.parquet")
+        done = True
+    bz = sorted((RAW / "broadband").glob("*fixed*coverage*.zip"))
+    if bz:
+        parts = []
+        with zipfile.ZipFile(bz[-1]) as z:
+            for n in z.namelist():
+                if re.search(r"_pc_coverage_r\d+_(M|SK|WA|BL|OL|WN|CW|CH|L|ST|BB|PR|HD|SY|LL)\.csv$", n):
+                    t = pd.read_csv(z.open(n), encoding="utf-8-sig")
+                    t = t[t.postcode_space.isin(pcs)]
+                    parts.append(pd.DataFrame({"pcds": t.postcode_space,
+                                               "gigabit": t["Gigabit availability (% premises)"],
+                                               "ufbb300": t["% of premises with >=300Mbit/s download speed"],
+                                               "no_decent": t["% of premises unable to receive 10Mbit/s"]}))
+        bb = pd.concat(parts)
+        write(bb, "environment/broadband_postcode.parquet")
+        print(f"  broadband: {len(bb):,} postcodes, {(bb.gigabit >= 50).mean():.0%} with gigabit for most premises")
+        done = True
+    rc = RAW / "roads" / "collision_last_5_years.csv"
+    if rc.exists():
+        c = pd.read_csv(rc, usecols=["collision_index", "collision_year", "longitude", "latitude", "collision_severity",
+                                     "number_of_casualties", "lsoa_of_accident_location"], dtype={"collision_index": str})
+        c = c[c.lsoa_of_accident_location.isin(lsoas)]
+        cas = RAW / "roads" / "casualty_last_5_years.csv"
+        if cas.exists():
+            k = pd.read_csv(cas, usecols=["collision_index", "casualty_class", "casualty_type"], dtype={"collision_index": str})
+            k = k[k.collision_index.isin(set(c.collision_index))]
+            c["ped"] = c.collision_index.isin(set(k.collision_index[k.casualty_class == 3])).astype(int)
+            c["cyc"] = c.collision_index.isin(set(k.collision_index[k.casualty_type == 1])).astype(int)
+        write(c.rename(columns={"lsoa_of_accident_location": "lsoa21cd", "collision_severity": "sev"}).drop(columns="collision_index"),
+              "environment/collisions.parquet")
+        print(f"  collisions: {len(c):,} in {c.collision_year.min()}-{c.collision_year.max()}")
+        done = True
+    return done
+
+
+def step_cqc():
+    """CQC latest ratings (Care Quality Commission "Latest ratings" spreadsheet, .ods): the overall
+    rating of every GP practice in the covered postcodes. The .ods is read by streaming its XML
+    (pandas' ODS reader takes over 10 minutes on this 1 GB sheet)."""
+    f = next(iter(sorted((RAW / "cqc").glob("*atest_ratings*.ods"))), None)
+    if f is None:
+        return False
+    import xml.etree.ElementTree as ET
+    T = "{urn:oasis:names:tc:opendocument:xmlns:table:1.0}"
+    pcs = set(pd.read_parquet(EXT / "postcodes.parquet", columns=["pcds"]).pcds)
+    rows, head, sheet = [], None, None
+    with zipfile.ZipFile(f) as z:
+        for ev, el in ET.iterparse(z.open("content.xml"), events=("start", "end")):
+            if ev == "start" and el.tag == T + "table":
+                sheet = el.get(T + "name")
+            elif ev == "end" and el.tag == T + "table-row":
+                if sheet == "Locations":
+                    vals = []
+                    for c in el:
+                        vals += ["".join(c.itertext())] * min(int(c.get(T + "number-columns-repeated", "1")), 30)
+                    if head is None:
+                        head = vals
+                    else:
+                        r = dict(zip(head, vals))
+                        if (r.get("Domain") == "Overall" and r.get("Service / Population Group") == "Overall"
+                                and r.get("Location Primary Inspection Category") == "GP Practices"
+                                and r.get("Location Post Code") in pcs):
+                            rows.append(r)
+                el.clear()
+    df = pd.DataFrame(rows)[["Location ID", "Location Name", "Location Street Address", "Location Post Code", "Latest Rating", "Publication Date"]]
+    df.columns = ["cqc_id", "name", "street", "postcode", "rating", "date"]
+    write(df, "cqc_gp.parquet")
+    print("  " + ", ".join(f"{k}: {v}" for k, v in df.rating.value_counts().items()))
+    return True
+
+
+def ods_rows(path, sheet_name):
+    """Rows (lists of cell texts) of one sheet of an .ods file, read by streaming its XML."""
+    import xml.etree.ElementTree as ET
+    T = "{urn:oasis:names:tc:opendocument:xmlns:table:1.0}"
+    out, sheet = [], None
+    with zipfile.ZipFile(path) as z:
+        for ev, el in ET.iterparse(z.open("content.xml"), events=("start", "end")):
+            if ev == "start" and el.tag == T + "table":
+                sheet = el.get(T + "name")
+            elif ev == "end" and el.tag == T + "table-row":
+                if sheet == sheet_name:
+                    vals = []
+                    for c in el:
+                        vals += ["".join(c.itertext())] * min(int(c.get(T + "number-columns-repeated", "1")), 30)
+                    out.append(vals)
+                el.clear()
+    return out
+
+
+def step_heritage_tax():
+    """Planning constraints and council tax (download_data.sh):
+      conservation areas  planning.data.gov.uk (councils' boundaries; not every council has supplied
+                          theirs yet), clipped to the covered areas, as WKB in British National Grid
+      listed buildings    planning.data.gov.uk (Historic England), points with grade
+      council tax         VOA stock of properties by band per LSOA (31 March 2026) and DLUHC/MHCLG
+                          average council tax per band per council, 2026/27 (Table 9, incl. parish)"""
+    import shapely
+    from shapely.geometry import shape
+    done = False
+    to_bng = Transformer.from_crs(4326, 27700, always_xy=True)
+    geo = json.loads((EXT / "lsoa_2021.geojson").read_text())
+    tf = lambda g: shapely.transform(g, lambda c: np.column_stack(to_bng.transform(c[:, 0], c[:, 1])))
+    region = shapely.union_all([tf(shape(f["geometry"])) for f in geo["features"]]).buffer(100)
+    shapely.prepare(region)
+    h = RAW / "heritage"
+    if (h / "conservation-area.geojson").exists():
+        feats = json.loads((h / "conservation-area.geojson").read_text())["features"]
+        rows = []
+        for f in feats:
+            if not f.get("geometry") or f["properties"].get("end-date"):
+                continue
+            g = tf(shape(f["geometry"])).buffer(0)
+            if g.intersects(region):
+                rows.append((f["properties"].get("name") or "Conservation area", f["properties"].get("organisation-entity"),
+                             f["properties"].get("documentation-url") or "", shapely.to_wkb(g.simplify(2))))
+        ca = pd.DataFrame(rows, columns=["name", "org", "url", "wkb"])
+        write(ca, "heritage/conservation_areas.parquet")
+        done = True
+    if (h / "listed-building.csv").exists():
+        lb = pd.read_csv(h / "listed-building.csv", usecols=["name", "point", "reference", "listed-building-grade", "end-date"], dtype=str)
+        lb = lb[lb["end-date"].isna() & lb.point.notna()]
+        xy = lb.point.str.extract(r"POINT \(([-\d.]+) ([-\d.]+)\)").astype(float)
+        lb["lon"], lb["lat"] = xy[0], xy[1]
+        x, y = to_bng.transform(lb.lon.values, lb.lat.values)
+        keep = shapely.contains_xy(region, x, y)
+        lb = lb[keep][["name", "reference", "listed-building-grade", "lat", "lon"]].rename(columns={"listed-building-grade": "grade"})
+        write(lb, "heritage/listed_buildings.parquet")
+        print("  listed buildings: " + ", ".join(f"grade {k}: {v:,}" for k, v in lb.grade.value_counts().items()))
+        done = True
+    ct = RAW / "counciltax"
+    if (ct / "CTSOP_1_1.zip").exists():
+        lsoas = set(pd.read_parquet(EXT / "postcodes.parquet", columns=["lsoa21cd"]).lsoa21cd)
+        with zipfile.ZipFile(ct / "CTSOP_1_1.zip") as z:
+            t = pd.read_csv(z.open(next(n for n in z.namelist() if n.endswith(".csv"))), dtype=str, encoding="utf-8-sig")
+        t = t[t.ecode.isin(lsoas)]
+        bands = [f"band_{b}" for b in "abcdefgh"]
+        out = t[["ecode"] + bands].rename(columns={"ecode": "lsoa21cd"})
+        out[bands] = out[bands].apply(pd.to_numeric, errors="coerce").fillna(0).astype(int)  # "[x]" = under 5, suppressed
+        write(out, "counciltax/bands_lsoa.parquet")
+        done = True
+    t9 = next(iter(sorted(ct.glob("Tables_1-9_*.ods"))), None)
+    if t9:
+        rows = ods_rows(t9, "Table_9")
+        head = next(i for i, r in enumerate(rows) if r and r[0] == "E Code")
+        cols = rows[head]
+        num = lambda v: float(v.replace(",", "")) if v and v.replace(",", "").replace(".", "").isdigit() else None
+        tax = {"_year": re.search(r"20\d\d-\d\d", t9.name).group(0).replace("-", "/")}
+        for r in rows[head + 1:]:
+            if len(r) > 13 and (r[1] in LADS or r[2] == "England" or r[1] == "E92000001"):
+                tax["england" if r[1] not in LADS else r[1]] = [num(r[cols.index(f"Band {b}")]) for b in "ABCDEFGH"]
+        # England's average area Band D (Table 7, latest year); other bands follow the fixed ratios 6/9 .. 18/9
+        t7 = [r for r in ods_rows(t9, "Table_7") if r and re.match(r"20\d\d to 20\d\d", r[0])]
+        d_eng = num(t7[-1][1])
+        tax["england"] = [round(d_eng * k / 9, 2) for k in (6, 7, 8, 9, 11, 13, 15, 18)]
+        (EXT / "counciltax" / "band_charges.json").write_text(json.dumps(tax, indent=1))
+        print(f"  council tax {tax['_year']}: {len(tax) - 1} councils/England; Band D e.g. {next(v[3] for k, v in tax.items() if k != '_year')}")
+        done = True
+    return done
 
 
 def step_performance():
@@ -714,7 +1030,9 @@ STEPS = {"lookup": step_lookup, "geo": step_geo, "iod": step_iod, "ppd": step_pp
          "uprn": step_uprn, "schools": step_schools, "census": step_census, "naptan": step_naptan, "lines": step_lines,
          "noise": step_noise, "flood": step_flood, "amenities": step_amenities, "ground": step_ground,
          "performance": step_performance, "commute": step_commute,
-         "crime": step_crime}
+         "crime": step_crime, "census2021": step_census2021,
+         "environment": step_environment, "cqc": step_cqc,
+         "heritage": step_heritage_tax}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

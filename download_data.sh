@@ -118,8 +118,29 @@ curl -sSfL -o data/raw/performance/ks4_institution.csv "https://explore-educatio
 mkdir -p data/raw/crime data/raw/census2021
 curl -sSfL -o data/raw/crime/police_latest.zip "https://data.police.uk/data/archive/latest.zip"
 curl -sSfL -A "Mozilla/5.0" -o data/raw/crime/pfa_tables_ye_june2026.xlsx "https://www.ons.gov.uk/file?uri=/peoplepopulationandcommunity/crimeandjustice/datasets/policeforceareadatatables/yearendingjune2026/pfatablesyejune2026.xlsx"
-# Census 2021 population per neighbourhood (for crime rates)
-curl -sSfL -o data/raw/census2021/ts001.zip "https://www.nomisweb.co.uk/output/census/2021/census2021-ts001.zip"
+# Census 2021 per neighbourhood: population (crime rates) and the "Who lives here" tables
+for t in ts001 ts003 ts007a ts021 ts037 ts045 ts054 ts061 ts062 ts067; do
+  curl -sSfL -o data/raw/census2021/$t.zip "https://www.nomisweb.co.uk/output/census/2021/census2021-$t.zip"
+done
+# Air quality: Defra background maps (base 2021, projected 2026), Northern England, NO2 and PM2.5
+mkdir -p data/raw/air data/raw/broadband data/raw/roads data/raw/cqc data/raw/heritage data/raw/counciltax
+for p in no2 pm25; do
+  curl -sSfL -A "Mozilla/5.0" -o data/raw/air/bg_${p}_2026.csv "https://uk-air.defra.gov.uk/data/laqm-background-maps.php?view=data&bkgrd-region=Northern_England&bkgrd-pollutant=$p&bkgrd-year=2026&year=2021&action=data&submit=Download+CSV"
+done
+# Broadband: Ofcom Connected Nations, fixed coverage by postcode (January 2026)
+curl -sSfL -A "Mozilla/5.0" -o data/raw/broadband/202601_fixed_coverage.zip "https://www.ofcom.org.uk/siteassets/resources/documents/research-and-data/multi-sector/infrastructure-research/connected-nations-spring-2026/202601_fixed_broadband_coverage_and_full_fibre_take-up-r1.zip"
+# Road safety: DfT injury collisions and casualties, last 5 years
+curl -sSfL -o data/raw/roads/collision_last_5_years.csv "https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-collision-last-5-years.csv"
+curl -sSfL -o data/raw/roads/casualty_last_5_years.csv "https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-casualty-last-5-years.csv"
+# GP ratings: CQC latest ratings (check https://www.cqc.org.uk/about-us/transparency/using-cqc-data for the newest file)
+curl -sSfL -A "Mozilla/5.0" -o data/raw/cqc/latest_ratings.ods "https://www.cqc.org.uk/system/files/2026-11/02_November_2026_Latest_ratings.ods"
+# Conservation areas and listed buildings (planning.data.gov.uk)
+curl -sSfL -o data/raw/heritage/conservation-area.geojson "https://files.planning.data.gov.uk/dataset/conservation-area.geojson"
+curl -sSfL -o data/raw/heritage/listed-building.csv "https://files.planning.data.gov.uk/dataset/listed-building.csv"
+# Council tax: VOA bands per LSOA (March 2026) and MHCLG council tax levels 2026/27
+curl -sSfL -A "Mozilla/5.0" -o data/raw/counciltax/CTSOP_1_1.zip "https://assets.publishing.service.gov.uk/media/6ab25147a9c3d267bcccecc1/CTSOP_1_1.zip"
+curl -sSfL -A "Mozilla/5.0" -o data/raw/counciltax/Tables_1-9_2026-27.ods "https://assets.publishing.service.gov.uk/media/69de1fa63e81003ae0422508/Tables_1-9_2026-27.ods"
+# Clay shrink-swell (BGS GeoSure 5 km hex grid) needs BGS's download form: save the zip in data/raw/ground by hand
 
 # Layer 2: small extracts for the covered area (steps without raw data, e.g. EPC, keep their extract)
 .venv/bin/python -I make_extracts.py

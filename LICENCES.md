@@ -18,6 +18,10 @@ decide what can be shared, not legal advice.
 | DfE school results (Explore Education Statistics) | OGL | Free use with attribution. |
 | police.uk street-level crime (Cheshire Constabulary) | OGL | Free use with attribution. Locations are anonymised by police.uk. |
 | ONS Crime in England and Wales (police force area and CSP tables), Census 2021 population (Nomis) | OGL | Free use with attribution. |
+| Census 2021 (ONS via Nomis), Defra air quality background maps, DfT road safety data, VOA council tax stock of properties, MHCLG council tax levels | OGL | Free use with attribution. |
+| Ofcom Connected Nations | OGL | Free use with attribution. |
+| CQC ratings | OGL | CQC asks sites using its data to say so (footer). |
+| Conservation areas and listed buildings (planning.data.gov.uk; Historic England) | OGL | Attribution; listing data © Historic England. Not every council has published its conservation areas yet. |
 | Environment Agency flood risk (NaFRA 2025, rivers and sea, surface water) | OGL | Free use with attribution. Modelled risk, not a guarantee; insurers and lenders use their own data. |
 | OpenStreetMap amenities (via Geofabrik) | **Open Database Licence (ODbL) v1.0** | Attribution "© OpenStreetMap contributors" (in the footer), and **share-alike**: `data/extracts/amenities.parquet` and `site/amenities.js` are derived databases, made available under ODbL v1.0. |
 | IoD 2025, DfE schools register and census, Ofsted outcomes, DfT NaPTAN, Defra noise maps, House of Commons Library MSOA names | OGL | Free use with attribution. |
