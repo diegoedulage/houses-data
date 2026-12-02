@@ -261,8 +261,8 @@ def step_naptan():
 
 
 def step_noise():
-    """Defra road-noise map tiles (palette PNGs from fetch_noise.py), copied as they are."""
-    tiles = sorted((RAW / "noise").glob("lden_*_*.png"))
+    """Defra noise map tiles (palette PNGs from fetch_noise.py: road "lden", rail, air), copied as they are."""
+    tiles = sorted(t for p in ("lden", "rail", "air") for t in (RAW / "noise").glob(f"{p}_*_*.png"))
     if not tiles:
         return False
     (EXT / "noise").mkdir(parents=True, exist_ok=True)
@@ -411,9 +411,61 @@ def step_amenities():
     return True
 
 
+def step_ground():
+    """Coal Authority coal mining risk areas (from fetch_ground.py): each set merged into one shape,
+    clipped to the covered areas (+200 m) and simplified to 2 m, saved as WKB in British National Grid."""
+    files = {k: RAW / "ground" / f"coal_{k}.geojson" for k in ("high", "low")}
+    if not all(f.exists() for f in files.values()):
+        return False
+    import shapely
+    from shapely.geometry import shape
+    to_bng = Transformer.from_crs(4326, 27700, always_xy=True)
+    geo = json.loads((EXT / "lsoa_2021.geojson").read_text())
+    region = shapely.union_all([shapely.transform(shape(f["geometry"]), lambda c: np.column_stack(to_bng.transform(c[:, 0], c[:, 1])))
+                                for f in geo["features"]]).buffer(200)
+    (EXT / "ground").mkdir(parents=True, exist_ok=True)
+    for k, f in files.items():
+        feats = json.loads(f.read_text())["features"]
+        u = shapely.union_all([shape(x["geometry"]).buffer(0) for x in feats]).intersection(region).simplify(2)
+        (EXT / "ground" / f"coal_{k}.wkb").write_bytes(shapely.to_wkb(u))
+        print(f"  ground/coal_{k}.wkb: {len(feats):,} areas, {u.area / 1e6:,.0f} km²")
+    step_clay(region)
+    return True
+
+
+def step_clay(region):
+    """BGS GeoSure 5 km hex grid, shrink-swell layer (clay that shrinks and swells with moisture):
+    the hexagons touching the covered areas, with their class (1 Low, 2 Moderate, 3 Significant) and
+    whether BGS flags localised significant spots inside. Hexagons absent from the grid have no
+    susceptibility rating above very low. The GeoPackage comes from BGS's download form (by hand)."""
+    import sqlite3
+    import shapely
+    src = next(iter(sorted((RAW / "ground").glob("**/GB_Hex_5km_GeoSure_All*.gpkg"))), None)
+    zips = sorted((RAW / "ground").glob("GB_Hex_5km_GeoSure_All*.zip"))
+    if src is None and zips:
+        with zipfile.ZipFile(zips[-1]) as z:
+            z.extractall(RAW / "ground" / "bgs_hex")
+        src = next(iter(sorted((RAW / "ground").glob("**/GB_Hex_5km_GeoSure_All*.gpkg"))), None)
+    if src is None:
+        print("  no BGS GeoSure hex grid in data/raw/ground: clay shrink-swell skipped")
+        return
+    con = sqlite3.connect(src)
+    rows = con.execute("select geom, CLASS, Advisory from GB_Hex_5km_GS_ShrinkSwell_v8").fetchall()
+
+    def wkb(blob):  # GeoPackage geometry = 'GP' header (8 bytes + envelope) + standard WKB
+        env = (blob[3] >> 1) & 7
+        return bytes(blob[8 + {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}[env]:])
+    geoms = shapely.from_wkb([wkb(r[0]) for r in rows])
+    keep = shapely.intersects(geoms, region)
+    df = pd.DataFrame({"cls": [int(r[1]) for r in rows], "local": [bool(r[2]) for r in rows],
+                       "wkb": shapely.to_wkb(geoms)})[keep]
+    write(df, "ground/shrink_swell.parquet")
+    print(f"  ground/shrink_swell.parquet: {len(df)} hexagons " + ", ".join(f"class {c}: {n}" for c, n in df.cls.value_counts().sort_index().items()))
+
+
 STEPS = {"lookup": step_lookup, "geo": step_geo, "iod": step_iod, "ppd": step_ppd, "epc": step_epc,
          "uprn": step_uprn, "schools": step_schools, "census": step_census, "naptan": step_naptan, "lines": step_lines,
-         "noise": step_noise, "flood": step_flood, "amenities": step_amenities}
+         "noise": step_noise, "flood": step_flood, "amenities": step_amenities, "ground": step_ground}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

@@ -39,8 +39,10 @@ years that changed.
 | `schools/*.parquet` | Schools register, Ofsted outcomes, school census | DfE GIAS, Ofsted, DfE |
 | `naptan.parquet` | Bus, tram and rail stops | DfT NaPTAN |
 | `stop_lines.parquet` | Bus and tram lines serving each stop, with main destinations | DfT Bus Open Data Service, TfGM (GTFS) |
-| `noise/*.png` | Road noise map tiles (Lden, 10 m) | Defra Round 4 |
+| `noise/*.png` | Road (`lden_`), rail and aircraft noise map tiles (Lden, 10 m) | Defra Round 4 |
 | `amenities.parquet` | Places in six categories (attractions, services, food & drink, leisure, shopping, healthcare) | OpenStreetMap via Geofabrik |
+| `ground/shrink_swell.parquet` | Clay shrink–swell class per 5 km hexagon | BGS GeoSure 5 km hex grid |
+| `ground/coal_*.wkb` | Coal mining Development High Risk Area and the rest of the Coal Mining Reporting Area (British National Grid) | Coal Authority (Mining Remediation Authority) |
 | `flood/*.png` | Flood risk map tiles: rivers and sea, surface water (10 m) | Environment Agency, NaFRA 2025 |
 
 ## Updating
@@ -83,7 +85,8 @@ areas closer to it in a straight line than to any other school of that phase (a 
 built in `build_data.py` with shapely into `site/zones.js`). Official catchment areas are not
 published as open data: most councils here allocate places by distance, and the cut-off changes
 every year. Junior-only schools, selective grammar schools and 14–19 schools are left out;
-faith and single-sex schools are kept but flagged, since they often admit by other criteria.
+faith and single-sex schools are kept but flagged, since they often admit by other criteria. Drawn as outlines; clicking a
+school outlines its own zone, and house popups list the nearest state primary and secondary.
 
 Floor area, rooms, EPC rating and build period come from Energy Performance Certificates. A
 sale is matched to a certificate with the same postcode and the same house/flat numbers (or
@@ -99,6 +102,18 @@ sales with an EPC floor area (`site/trends.js`, stored as sums and counts so any
 exactly). Sales before 2008, when EPCs started, use the home's first certificate. Values under
 £300 or over £20,000 per m² are left out.
 
+Coal mining: the Coal Authority's (now Mining Remediation Authority) Development High Risk Area and
+Development Low Risk Area, which together make the Coal Mining Reporting Area (`fetch_ground.py`).
+Each home is in a high risk area (recorded mine entries or shallow workings that may affect the
+surface), elsewhere in the reporting area (low risk), or outside the coalfield. Shown on house
+popups, in the sales table's Ground column, per area, and as a map layer (`site/coal.js`).
+
+Clay shrink–swell: the British Geological Survey's GeoSure 5 km hex grid (shrink–swell layer: low,
+moderate, significant). BGS only offers it through a download form, so download the GeoPackage zip
+from bgs.ac.uk/datasets/bgs-geosure-5-km-hex-grid by hand and save it in `data/raw/ground/`;
+`make_extracts.py ground` keeps the hexagons over the covered areas. It is a 5 km overview, not
+the ground under a home, and the site says so wherever it appears.
+
 Flood risk: the Environment Agency's National Flood Risk Assessment (2025), rivers and sea and
 surface water, read from map tiles (`fetch_flood.py`) at each home's 10 m square (taking the highest band nearby
 mostly picks up roads, where surface water runs). Bands are annual chances of flooding:
@@ -109,9 +124,11 @@ extracts in `data/raw/osm`). Shown as a map layer when zoomed in, and each area 
 supermarket, GP, pharmacy, dentist, park and playground, and the number of places to eat and drink
 within 800 m. OpenStreetMap is edited by volunteers, so coverage and opening hours vary.
 
-Road noise: Defra's modelled road-traffic noise (Round 4, 2021, Lden) read from map tiles at each
-home's 10 m square (`fetch_noise.py`). Areas show the share of homes sold at 55 dB or more; the
-map can also overlay Defra's noise map live.
+Noise: Defra's modelled road-traffic, rail (trains and Metrolink) and airport noise (Round 4,
+2021, Lden) read from map tiles at each home's 10 m square (`fetch_noise.py`). Areas show the
+share of homes sold at 55 dB or more from each source; the map can overlay each of Defra's noise
+maps live. The airport map only covers the airports' own contours (Manchester and Liverpool here),
+and 2021 flights were still below pre-Covid levels, so it likely understates today's noise.
 
 Schools also show pupil numbers, capacity, free school meals, first language and pupils' ethnic
 groups from the January 2026 school census (state schools; private schools report totals only).

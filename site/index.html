@@ -191,6 +191,19 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
   #map { height: 62vh; min-height: 340px; }
 }
 .filters .lbl { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ink-2); }
+/* "i" button next to each filter name; the explanation opens in one shared popover */
+.lbl-row { display: flex; align-items: center; gap: 2px; }
+.info-btn { display: inline-grid; place-items: center; width: 22px; height: 22px; margin: -4px 0; padding: 0; border: 0; border-radius: 50%;
+  background: none; color: var(--muted); cursor: pointer; flex: none; }
+.info-btn:hover, .info-btn[aria-expanded="true"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.info-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.info-btn svg { width: 14px; height: 14px; }
+#info-pop { position: absolute; z-index: 2000; width: 300px; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 10px 12px;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.18);
+  font-size: 12.5px; line-height: 1.45; }
+#info-pop b.t { display: block; font-size: 13px; margin-bottom: 4px; }
+#info-pop p { margin: 0 0 6px; } #info-pop p:last-child { margin-bottom: 0; }
+#info-pop .note { font-size: 11.5px; }
 .sq { display: block; border: 2px solid #fff; box-sizing: border-box; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
 .tag { font-size: 10px; font-weight: 600; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; color: var(--ink-2); margin-left: 4px; }
 .sch { margin-top: 10px; }
@@ -268,6 +281,13 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
 .house-pop .hp-top { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
 .house-pop .hp-grid { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin-top: 4px; font-size: 12px; }
 .house-pop .hp-k { color: var(--ink-2); }
+.house-pop .hp-schools { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--grid); }
+.house-pop .hp-schools .grade { font-size: 11px; }
+.zone-line:empty { display: none; }
+/* nearest-school zone: a key fact, so a callout rather than a grey note */
+.zone-line { margin: 6px 0 2px; padding: 5px 8px; border-left: 3px solid var(--ink); border-radius: 4px; font-size: 12px; line-height: 1.4;
+  color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.zone-line .note { font-size: 11.5px; }
 .house-pop .hp-hist { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--grid); font-size: 12px; }
 .house-pop .hp-hist table { width: 100%; border-collapse: collapse; margin: 4px 0; }
 .house-pop .hp-hist td { padding: 2px 4px 2px 0; border-bottom: 1px solid var(--grid); white-space: nowrap; }
@@ -355,7 +375,7 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
     <details class="fsec" id="sec-layers" open>
       <summary><span class="fsec-t">Map layers</span><span class="fsec-s" id="sum-layers"></span></summary>
       <div class="filters">
-    <label class="wide">Colour map by
+    <label class="wide"><span id="l-metric">Colour map by</span>
       <select id="f-metric">
         <optgroup label="House prices">
           <option value="price">Median sold price</option>
@@ -375,14 +395,18 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
         <optgroup label="Location">
           <option value="transit">Distance to train or tram stop</option>
           <option value="noisy">Road noise: homes at 55 dB or more</option>
+          <option value="railNoisy">Rail noise: homes at 55 dB or more</option>
+          <option value="airNoisy">Aircraft noise: homes at 55 dB or more</option>
           <option value="flood">Flood risk: homes at medium or high risk</option>
+          <option value="coalHigh">Coal mining: homes in a high risk area</option>
         </optgroup>
       </select></label>
     <div class="lbl"><span id="l-schools">Schools on map</span><div class="ms" id="f-schools"></div></div>
     <div class="lbl"><span id="l-zones">Nearest-school zones</span><div class="ms" id="f-zones"></div></div>
     <div class="lbl"><span id="l-transport">Transport on map</span><div class="ms" id="f-transport"></div></div>
-    <div class="lbl"><span id="l-noise">Road noise map</span><div class="ms" id="f-noise"></div></div>
+    <div class="lbl"><span id="l-noise">Noise map</span><div class="ms" id="f-noise"></div></div>
     <div class="lbl"><span id="l-flood">Flood risk map</span><div class="ms" id="f-flood"></div></div>
+    <div class="lbl"><span id="l-coal">Ground stability map</span><div class="ms" id="f-coal"></div></div>
     <div class="lbl"><span id="l-amen">Amenities on map</span><div class="ms" id="f-amen"></div></div>
       </div>
     </details>
@@ -400,6 +424,7 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
       <div class="slegend" id="tlegend" hidden></div>
       <div class="slegend" id="nlegend" hidden></div>
       <div class="slegend" id="flegend" hidden></div>
+      <div class="slegend" id="clegend" hidden></div>
       <div class="slegend" id="alegend" hidden></div>
       <div class="slegend" id="zlegend" hidden></div>
     </div>
@@ -433,7 +458,7 @@ html.compact .leaflet-popup, html.compact .leaflet-tooltip, html.compact #tip { 
     MHCLG English Indices of Deprivation 2025 · MHCLG Energy Performance of Buildings data (floor area, rooms, rating, build period; no EPC addresses are used on this page) ·
     ONS Postcode to OA (2021) to LSOA lookup and LSOA 2021 boundaries · House of Commons Library MSOA Names · OS Open UPRN ·
     DfE Get Information about Schools · DfE Schools, pupils and their characteristics (January 2026) · Ofsted inspection outcomes (31 August 2026) ·
-    DfT NaPTAN · DfT Bus Open Data Service timetables · Metrolink lines: © Transport for Greater Manchester, <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database Licence</a> · Defra strategic noise mapping, Round 4 (2021) · Environment Agency National Flood Risk Assessment (2025) · Amenities: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL), via Geofabrik.<br>
+    DfT NaPTAN · DfT Bus Open Data Service timetables · Metrolink lines: © Transport for Greater Manchester, <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database Licence</a> · Defra strategic noise mapping, Round 4 (2021) · Environment Agency National Flood Risk Assessment (2025) · Coal mining risk areas © Mining Remediation Authority (Coal Authority) · Clay shrink–swell: BGS GeoSure 5 km hex grid, contains British Geological Survey materials © UKRI · Amenities: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL), via Geofabrik.<br>
     Contains HM Land Registry data © Crown copyright and database right 2026. This data is licensed under the Open Government Licence v3.0.
     Contains OS data © Crown copyright and database right 2026. Contains Royal Mail data © Royal Mail copyright and database right 2026.
     Source: Office for National Statistics licensed under the Open Government Licence v.3.0.
@@ -528,10 +553,11 @@ const ERAS = [["Pre-war", [0, 1, 2]], ["Post-war", [3, 4, 5, 6]], ["1990s–2000
 // Schools filter values: "P"/"S" (level), "State"/"Private" (funding), "g0"-"g5" (Ofsted colour category)
 const schoolFilterParts = v => ({ lv: v.filter(x => x === "P" || x === "S"), fu: v.filter(x => x === "State" || x === "Private"),
   gr: v.filter(x => /^g\d$/.test(x)).map(x => +x[1]) });
-const DEFAULTS = { hoods: [], pcs: [], lad: [], type: [], tenure: [], built: [], period: ["0"], metric: "price", schools: [], transport: [], bar: "price", priceMin: 0, priceMax: 0, noise: false, flood: [], amen: [], zones: [] };
+const DEFAULTS = { hoods: [], pcs: [], lad: [], type: [], tenure: [], built: [], period: ["0"], metric: "price", schools: [], transport: [], bar: "price", priceMin: 0, priceMax: 0, noise: [], flood: [], amen: [], zones: [], coal: [] };
 const state = { ...DEFAULTS, selected: null };
 try {
   const saved = JSON.parse(localStorage.getItem("gm-filters-v2") || "{}");
+  if (saved.noise === true) saved.noise = ["road"]; // was a single road-noise switch
   for (const k of Object.keys(DEFAULTS)) if (saved[k] !== undefined && Array.isArray(saved[k]) === Array.isArray(DEFAULTS[k])) state[k] = saved[k];
 } catch (e) {}
 const save = () => { try { localStorage.setItem("gm-filters-v2", JSON.stringify({ ...state, selected: null })); } catch (e) {} };
@@ -546,9 +572,17 @@ const PCS = D.postcodes || [];
 let placeAny = false, hoodAreas = new Set(), pcAreas = new Set(), pcSel = null;
 const pcNorm = t => t.toUpperCase().replace(/\s+/g, " ").trim();
 const pcMatches = (q, p) => !q.includes(" ") ? p.slice(0, p.indexOf(" ")) === q : q.length < p.length ? p.startsWith(q) : p === q;
-const pcKind = q => !q.includes(" ") ? "postcode district" : q.split(" ")[1].length < 3 ? "postcode sector" : "postcode";
+const pcKind = q => !q.includes(" ") ? "postcode district" : q.split(" ")[1].length < 3 ? "postcode sector" : noSalePc(q) != null ? "postcode, no sales: showing its neighbourhood" : "postcode";
+// Postcodes with no sales since 2023 (site/allpc.js, loaded on first postcode search): postcode -> area.
+// Picking one shows its whole neighbourhood, as the postcode alone has no sales to show.
+let NOPC = null, nopcLoading = null;
+const loadNoPc = () => NOPC ? Promise.resolve() : (nopcLoading ||= loadScript("allpc.js").then(() => {
+  NOPC = new Map(); for (const [a, list] of window.GM_ALLPC) for (const p of list.split("|")) NOPC.set(p, a);
+}));
+const noSalePc = k => NOPC && NOPC.has(k) ? NOPC.get(k) : null;
 function computePlace() {
   hoodAreas = new Set(state.hoods.length ? A.filter(a => state.hoods.includes(hoodKey(a))).map(a => a._i) : []);
+  for (const k of state.pcs) { const a = noSalePc(k); if (a != null) hoodAreas.add(a); }
   pcSel = null; pcAreas = new Set();
   if (state.pcs.length) {
     pcSel = new Uint8Array(PCS.length);
@@ -619,17 +653,24 @@ F.tenure = MultiSelect($("f-tenure"), {
   groups: [{ options: [{ value: "0", label: "Freehold" }, { value: "1", label: "Leasehold" }] }],
 });
 F.noise = MultiSelect($("f-noise"), {
-  labelledBy: "l-noise", empty: "Hidden", onChange: v => { state.noise = v.length > 0; save(); renderNoise(); },
-  groups: [{ options: [{ value: "on", label: "Show road noise (Defra, 2021)" }] }],
-  summary: v => v.length ? "Shown" : "Hidden",
+  labelledBy: "l-noise", empty: "Hidden", onChange: v => { state.noise = v; save(); renderNoise(); },
+  groups: [{ options: [{ value: "road", label: "Road traffic" }, { value: "rail", label: "Rail (trains and trams)" }, { value: "air", label: "Aircraft (airports)" }] }],
+  summary: v => !v.length ? "Hidden" : v.length === 3 ? "Road, rail & aircraft" : v.map(x => ({ road: "Road", rail: "Rail", air: "Aircraft" })[x]).join(", "),
 });
-F.noise.set(state.noise ? ["on"] : [], false);
+F.noise.set(state.noise, false);
 F.flood = MultiSelect($("f-flood"), {
   labelledBy: "l-flood", empty: "Hidden", onChange: v => { state.flood = v; save(); renderFlood(); updateSummaries(); },
   groups: [{ options: [{ value: "rivers", label: "Rivers and sea" }, { value: "surface", label: "Surface water (heavy rain)" }] }],
   summary: v => !v.length ? "Hidden" : v.length === 2 ? "Rivers, sea & surface water" : v[0] === "rivers" ? "Rivers and sea" : "Surface water",
 });
 F.flood.set(state.flood, false);
+F.coal = MultiSelect($("f-coal"), {
+  labelledBy: "l-coal", empty: "Hidden", onChange: v => { state.coal = v; save(); renderCoal(); updateSummaries(); },
+  groups: [{ label: "Coal mining (Coal Authority)", options: [{ value: "high", label: "High risk areas" }, { value: "low", label: "Rest of the coal mining reporting area" }] },
+           { label: "Clay (British Geological Survey)", options: [{ value: "clay", label: "Shrink–swell clay (5 km areas)" }] }],
+  summary: v => !v.length ? "Hidden" : v.map(x => ({ high: "Coal high risk", low: "Coal reporting area", clay: "Clay" })[x]).join(", "),
+});
+F.coal.set(state.coal, false);
 F.amen = MultiSelect($("f-amen"), {
   labelledBy: "l-amen", empty: "Hidden", onChange: v => { state.amen = v; save(); renderAmenities(); updateSummaries(); },
   groups: [{ options: [["attractions", "Attractions"], ["services", "Amenities (post office, bank, nursery…)"], ["food", "Food & drink"],
@@ -647,6 +688,72 @@ F.zones = MultiSelect($("f-zones"), { // one phase at a time: the two sets of zo
   summary: v => !v.length ? "Hidden" : v[0] === "P" ? "Primary" : "Secondary",
 });
 F.zones.set(state.zones, false);
+
+// ---------- "i" explanations for each filter and map layer
+const INFO = {
+  "l-hood": ["Neighbourhood or postcode", `<p>Shows only the places you pick. Type a neighbourhood name, or a postcode at any level: a district (M20), a sector (M20 2) or a full postcode (M20 2AA), with or without the space. You can pick several. A postcode with no sales since 2023 (new builds, homes not resold) still shows up and takes you to its whole neighbourhood.</p>
+    <p>Neighbourhoods are the ONS's small areas (LSOAs, about 1,500 people each), named after the House of Commons Library's local names. The map zooms to your picks and shows each home sold.</p>`],
+  "l-lad": ["Area", `<p>Limits everything to one or more councils (local authorities). Nothing ticked means all of Greater Manchester and Cheshire.</p>`],
+  "l-type": ["Property type", `<p>The type recorded by HM Land Registry when the home was sold: detached, semi-detached, terraced, or flat/maisonette. Nothing ticked means all types.</p>`],
+  "l-tenure": ["Tenure", `<p>Freehold or leasehold, as registered with HM Land Registry at the sale. It doesn't say how many years are left on a lease.</p>`],
+  "l-built": ["Built", `<p>When the home was built, from its Energy Performance Certificate (EPC). The assessor picks an age band, so treat it as approximate.</p>
+    <p class="note">While this filter is on, homes with no matching certificate (about 2%) are left out.</p>`],
+  "l-price": ["Price", `<p>The price paid, as registered with HM Land Registry. Only standard sales at full market value are included, so repossessions, transfers and sales to companies are left out.</p>`],
+  "l-period": ["Period", `<p>When the sale completed. New sales take a few weeks to months to appear in Land Registry data, so the latest months are incomplete. Pick several periods to combine them.</p>`],
+  "l-metric": ["Colour map by", `<p>What the neighbourhood colours show. <b>House prices</b> are medians of the sales that match your filters (areas with no matching sales are blank). <b>Deprivation</b> is the English Indices of Deprivation 2025, in deciles: 1 is the most deprived 10% of areas in England, 10 the least. Indented options are the parts the overall index is made of, with their weight.</p>
+    <p><b>Location</b> options use all sales in each area: distance to the nearest train or tram stop, and the share of homes at significant noise or flood risk.</p>`],
+  "l-schools": ["Schools on map", `<p>State and private schools from the Department for Education's register. Icon colour is the latest Ofsted grade (report-card grades from November 2025 or the older 1–4 grades). Most well-known private schools are inspected by ISI, which publishes no grades.</p>
+    <p class="note">Within Level and within Funding, nothing ticked means all; nothing ticked at all hides schools.</p>`],
+  "l-zones": ["Nearest-school zones", `<p>Outlines the area around each state primary or secondary that is closer to it in a straight line than to any other school of that type. Hover or tap the map to see which school; click a school to outline its own zone (this works even with the layer hidden).</p>
+    <p><b>Not official catchment areas</b>, which aren't published as open data. Councils here mostly allocate places by distance, but the cut-off changes every year, and faith, single-sex and oversubscribed schools use other criteria. Check the council's admissions booklet for the "last distance offered".</p>`],
+  "l-transport": ["Transport on map", `<p>Train stations, Metrolink stops and bus stops from the Department for Transport's NaPTAN register. Click a stop for the lines that call there, from bus and tram timetables.</p>
+    <p class="note">Bus stops appear only when you zoom in, as there are about 20,000.</p>`],
+  "l-noise": ["Noise map", `<p>Defra's modelled noise for 2021 from road traffic, railways (including Metrolink) and airports. Levels are Lden: a 24-hour average that counts evening and night noise as louder. 55 dB or more is the level England reports as significant.</p>
+    <p class="note">It's a model, not a measurement. Aircraft noise is only mapped inside Manchester and Liverpool airports' contours, and 2021 flights were below pre-Covid levels.</p>`],
+  "l-flood": ["Flood risk map", `<p>The Environment Agency's National Flood Risk Assessment (2025): the chance of flooding each year from rivers and the sea, and from surface water (heavy rain). High is over 3.3% a year, medium 1–3.3%, low 0.1–1%, very low under 0.1%.</p>
+    <p class="note">Modelled risk for an area, not for a single building. It doesn't cover groundwater, sewers or burst mains, and insurers use their own data.</p>`],
+  "l-coal": ["Ground stability map", `<p><b>Coal mining:</b> where old coal mines may affect the ground, from the Coal Authority (now the Mining Remediation Authority). <b>High risk areas</b> have recorded mine entries (shafts and adits), shallow workings or other features that could cause the surface to subside. The rest of the <b>coal mining reporting area</b> has only deep or no recorded workings: low risk.</p>
+    <p class="note">Anywhere in the reporting area, conveyancers advise a coal mining search (CON29M) before buying; in a high risk area, mortgage lenders and surveyors look closer. It's not a survey of the home itself.</p>
+    <p><b>Clay:</b> the British Geological Survey's rating of how likely the ground is to shrink in dry weather and swell when wet, the most common cause of subsidence in England: low, moderate or significant. It's averaged over 5 km hexagons for a national overview, so it describes the wider area, <b>not the ground under a particular home</b>. A survey or the conveyancer's ground stability search looks at the site.</p>`],
+  "l-amen": ["Amenities on map", `<p>Places from OpenStreetMap: attractions, everyday services, food and drink, leisure, shopping and healthcare. Click one for opening hours and contact details.</p>
+    <p class="note">They appear when you zoom in to street level. OpenStreetMap is edited by volunteers, so coverage and opening hours vary.</p>`],
+};
+const INFO_SVG = `<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="8" cy="4.9" r="0.95" fill="currentColor"/><path d="M8 7.2v4.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+const infoPop = document.createElement("div");
+infoPop.id = "info-pop"; infoPop.hidden = true; infoPop.setAttribute("role", "region");
+document.body.appendChild(infoPop);
+let infoBtn = null;
+function closeInfo(focus) {
+  if (!infoBtn) return;
+  infoBtn.setAttribute("aria-expanded", "false"); infoPop.hidden = true;
+  if (focus) infoBtn.focus();
+  infoBtn = null;
+}
+function openInfo(btn) {
+  const [title, html] = INFO[btn.dataset.info];
+  if (infoBtn) closeInfo();
+  infoBtn = btn; btn.setAttribute("aria-expanded", "true");
+  infoPop.setAttribute("aria-label", title);
+  infoPop.innerHTML = `<b class="t">${title}</b>${html}`;
+  infoPop.hidden = false;
+  const r = btn.getBoundingClientRect(), w = infoPop.offsetWidth;
+  infoPop.style.left = Math.max(8, Math.min(r.left + window.scrollX - 12, window.scrollX + document.documentElement.clientWidth - w - 8)) + "px";
+  infoPop.style.top = (r.bottom + window.scrollY + 6) + "px";
+}
+for (const [id, [title]] of Object.entries(INFO)) {
+  const el = $(id); if (!el) continue;
+  const row = document.createElement("span");
+  row.className = "lbl-row";
+  el.replaceWith(row); row.appendChild(el);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "info-btn"; b.dataset.info = id; b.innerHTML = INFO_SVG;
+  b.setAttribute("aria-label", `What "${title}" shows`); b.setAttribute("aria-expanded", "false"); b.setAttribute("aria-controls", "info-pop");
+  b.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); infoBtn === b ? closeInfo() : openInfo(b); });
+  row.appendChild(b);
+}
+document.addEventListener("click", e => { if (infoBtn && !infoPop.contains(e.target)) closeInfo(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && infoBtn) closeInfo(true); });
+window.addEventListener("resize", () => closeInfo());
 for (const k of ["lad", "type", "tenure", "built", "period", "schools", "transport"]) F[k].set(state[k], false);
 $("f-metric").value = state.metric;
 
@@ -768,7 +875,7 @@ const COMPACT_Q = matchMedia("(max-width: 700px), (hover: none)");
 const compact = () => COMPACT_Q.matches;
 const applyCompact = () => {
   document.documentElement.classList.toggle("compact", compact());
-  L.Popup.prototype.options.autoPan = !compact(); // popups are hidden on phones: don't pan the map for them
+  L.Popup.prototype.options.autoPan = false; // desktop popups are centred instead (centerPopup); on phones they show in the sheet
 };
 applyCompact();
 COMPACT_Q.addEventListener("change", applyCompact);
@@ -825,7 +932,10 @@ const VALUE = {
   price: { label: "Median sold price", get: g => g.median, short: gbpK, long: gbp, round: 5000 },
   ppm: { label: "Median price per m²", get: g => g.ppmMed, short: gbpN, long: v => v == null ? "–" : gbpN(v) + "/m²", round: 50 },
   flood: { label: "Homes sold at medium or high flood risk", get: (g, a) => a.flood, short: v => Math.round(v) + "%", long: v => v == null ? "–" : v + "%", round: 5 },
+  coalHigh: { label: "Homes sold in a coal mining high risk area", get: (g, a) => a.coalHigh, short: v => Math.round(v) + "%", long: v => v == null ? "–" : v + "%", round: 1 },
   noisy: { label: "Homes sold at 55 dB+ road noise", get: (g, a) => a.noisy, short: v => Math.round(v) + "%", long: v => v == null ? "–" : v + "%", round: 5 },
+  railNoisy: { label: "Homes sold at 55 dB+ rail noise", get: (g, a) => a.railNoisy, short: v => Math.round(v) + "%", long: v => v == null ? "–" : v + "%", round: 1 },
+  airNoisy: { label: "Homes sold at 55 dB+ aircraft noise", get: (g, a) => a.airNoisy, short: v => Math.round(v) + "%", long: v => v == null ? "–" : v + "%", round: 1 },
   transit: { label: "Distance to nearest train or tram stop", get: (g, a) => a.tr ? a.tr.rt : null, short: v => (v / 1000).toFixed(1) + " km",
     long: v => v == null ? "–" : km(v), round: 100 },
   size: { label: "Median floor area", get: g => g.sizeMed, short: v => Math.round(v) + " m²", long: v => v == null ? "–" : Math.round(v) + " m²", round: 5 },
@@ -847,7 +957,7 @@ function styleLayer(layer) {
     weight: sel ? 2.5 : 0.4, color: sel ? css("--ink") : css("--surface") });
   if (sel) layer.bringToFront();
 }
-const METRIC_LABEL = { flood: "Share of homes sold at medium or high flood risk (rivers, sea or surface water)", noisy: "Share of homes sold with road noise of 55 dB or more", transit: "Distance to nearest train or tram stop", price: "Median sold price", ppm: "Median price per m²", size: "Median floor area", imd: "Overall deprivation decile (IMD)", income: "Income deprivation decile",
+const METRIC_LABEL = { coalHigh: "Share of homes sold in a Coal Authority Development High Risk Area (old mine entries or shallow workings)", flood: "Share of homes sold at medium or high flood risk (rivers, sea or surface water)", noisy: "Share of homes sold with road noise of 55 dB or more", railNoisy: "Share of homes sold with rail noise (trains and trams) of 55 dB or more", airNoisy: "Share of homes sold with aircraft noise of 55 dB or more (airport contours, 2021)", transit: "Distance to nearest train or tram stop", price: "Median sold price", ppm: "Median price per m²", size: "Median floor area", imd: "Overall deprivation decile (IMD)", income: "Income deprivation decile",
   employment: "Employment deprivation decile", education: "Education & skills deprivation decile", health: "Health & disability deprivation decile",
   crime: "Crime deprivation decile", housing: "Barriers to housing decile", environment: "Living environment decile" };
 function hoverHtml(i) { return tipArea(i); }
@@ -1046,9 +1156,14 @@ function svLink(k) {
   const at = `${ll.lat[k] / 1e5},${ll.lon[k] / 1e5}`;
   return ` <a class="sv" href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${at}" target="_blank" rel="noopener" title="Open Google Street View at this house" aria-label="Street View">Street View ↗</a>`;
 }
-// Road noise band chip (Defra's own colours, always with the dB label)
+// Noise band chip (Defra's own colours, the same on all three maps, always with the dB label)
+const NOISE_SRC = { road: { short: "Road", key: "z" }, rail: { short: "Rail", key: "zr" }, air: { short: "Aircraft", key: "za" } };
 const noiseLabel = z => D.noiseBands[z].replace("-", "–").replace("under 40", "under 40") + " dB";
 const noiseChip = z => z >= 0 ? `<span class="noise"><i style="background:${D.noiseColors[z]}"></i>${noiseLabel(z)}</span>` : "–";
+function noiseCell(k) { // road always; rail and aircraft when loud enough to matter (50 dB+)
+  const extra = [["zr", "rail"], ["za", "aircraft"]].filter(([c]) => S[c] && S[c][k] >= 3).map(([c, n]) => `<br>${noiseChip(S[c][k])} <span class="note">${n}</span>`).join("");
+  return S.z[k] < 0 && !extra ? "–" : (S.z[k] >= 0 ? noiseChip(S.z[k]) + (extra ? ` <span class="note">road</span>` : "") : "") + extra;
+}
 function noiseMix(idx) {
   const z = idx.map(k => S.z[k]).filter(v => v >= 0).sort((a, b) => a - b);
   return z.length ? ` (typical: ${noiseLabel(z[z.length >> 1])})` : "";
@@ -1091,7 +1206,11 @@ function renderArea() {
     <div class="note">${typeCount.map((c, k) => c ? `${TYPE_NAMES[k]} ${c}` : "").filter(Boolean).join(" · ") || "No sales for this selection"}</div>
     ${g.idx.length ? `<div class="note">${tenureMix(g.idx)}</div>` : ""}
     ${a.noisy != null ? `<div class="note">Road noise: ${a.noisy}% of homes sold are at 55 dB or more${noiseMix(g.idx)}</div>` : ""}
-    ${a.flood != null ? `<div class="note">Flood risk: ${a.flood}% of homes sold are at medium or high risk (rivers, sea or surface water)</div>` : ""}`)}
+    ${a.railNoisy ? `<div class="note">Rail noise: ${a.railNoisy}% of homes sold are at 55 dB or more</div>` : ""}
+    ${a.airNoisy ? `<div class="note">Aircraft noise: ${a.airNoisy}% of homes sold are at 55 dB or more</div>` : ""}
+    ${a.flood != null ? `<div class="note">Flood risk: ${a.flood}% of homes sold are at medium or high risk (rivers, sea or surface water)</div>` : ""}
+    ${a.coalArea ? `<div class="note">Coal mining: ${a.coalHigh ? `<b>${a.coalHigh}% of homes sold are in a high risk area</b>; ` : ""}${a.coalArea}% are in the coal mining reporting area</div>` : ""}
+    ${a.clay != null ? `<div class="note">Clay shrink–swell (British Geological Survey, 5 km areas): most homes here are in a <b>${CLAY[a.clay].label.toLowerCase()}</b> area</div>` : ""}`)}
     ${section("deprivation", "Deprivation", `IMD decile ${a.imd} of 10 · rank ${a.rank.toLocaleString("en-GB")}`, `
     <div class="deciles">${DOM_ROWS.map(([k, label]) => `<span>${label}</span><span class="dbar" title="Decile ${a[k]}">${Array.from({ length: 10 }, (_, d) => `<i style="${d < a[k] ? `background:${DECILE[a[k] - 1]}` : ""}"></i>`).join("")}<b style="margin-left:4px;width:16px;text-align:right">${a[k]}</b></span>`).join("")}</div>
     <div class="note">Deciles: 1 = most deprived 10% in England</div>`)}
@@ -1107,12 +1226,12 @@ function renderArea() {
   loadAddresses().then(() => {
     if (state.selected !== i) return;
     const rows = g.idx.slice().sort((x, y) => S.d[y] - S.d[x]);
-    $("salelist").innerHTML = rows.length ? `<table><tr><th>Address</th><th>Type</th><th>Tenure</th><th title="Total floor area from the EPC">Size</th><th title="Habitable rooms (bedrooms + living rooms) from the EPC">Rooms</th><th>EPC</th><th>Built</th><th title="Road traffic noise at the home (Lden, Defra 2021 modelling)">Road noise</th><th title="Flood risk at the home's location (Environment Agency, 2025)">Flood risk</th><th>Date</th><th>Price</th><th>£/m²</th></tr>${rows.map(k => `<tr data-k="${k}">
+    $("salelist").innerHTML = rows.length ? `<table><tr><th>Address</th><th>Type</th><th>Tenure</th><th title="Total floor area from the EPC">Size</th><th title="Habitable rooms (bedrooms + living rooms) from the EPC">Rooms</th><th>EPC</th><th>Built</th><th title="Noise at the home (Lden, Defra 2021 modelling): road traffic; rail and aircraft shown when 50 dB or more">Noise</th><th title="Flood risk at the home's location (Environment Agency, 2025)">Flood risk</th><th title="Coal mining risk at the home (Coal Authority) and clay shrink–swell for its 5 km area (British Geological Survey)">Ground stability</th><th>Date</th><th>Price</th><th>£/m²</th></tr>${rows.map(k => `<tr data-k="${k}">
       <td><a class="addr" href="${mapsUrl(window.GM_ADDR[k])}" target="_blank" rel="noopener" title="Open in Google Maps">${esc(window.GM_ADDR[k])}</a>${svLink(k)}${window.GM_LL && window.GM_LL.lat[k] ? ` <button type="button" class="pin" data-house="${k}" title="Show this house on the map">Map</button>` : ""}${S.n[k] ? " <span class='note'>(new)</span>" : ""}</td><td>${TYPE_NAMES[S.t[k]]}</td><td>${S.l[k] ? "Leasehold" : "Freehold"}</td>
       <td>${S.f[k] ? S.f[k] + " m²" : "–"}</td><td>${S.r[k] || "–"}</td><td>${epcBadge(S.e[k])}</td>
-      <td>${S.g[k] >= 0 ? bandLabel(S.g[k]) : "–"}</td><td>${noiseChip(S.z[k])}</td><td>${floodText(k) || (window.GM_LL && window.GM_LL.lat[k] ? FLOOD_VERY_LOW : "–")}</td>
+      <td>${S.g[k] >= 0 ? bandLabel(S.g[k]) : "–"}</td><td>${noiseCell(k)}</td><td>${floodText(k) || (window.GM_LL && window.GM_LL.lat[k] ? FLOOD_VERY_LOW : "–")}</td><td>${groundCell(k)}</td>
       <td>${fmtDate(S.d[k])}</td><td>${gbp(S.p[k])}</td><td>${S.f[k] ? gbpN(S.p[k] / S.f[k]) : "–"}</td></tr>`).join("")}</table>
-      <p class="note">Size, rooms, EPC rating and build period come from the home's Energy Performance Certificate; "–" means no certificate could be matched. Rooms are habitable rooms (bedrooms plus living rooms), not bedrooms. Tenure is from the Land Registry; it doesn't say how many years are left on a lease. Flood risk is the Environment Agency's 2025 assessment at the home's 10 m square, from rivers and sea and from surface water (heavy rain); "Very low (outside mapped areas)" means the home is outside every mapped risk zone, which the Environment Agency treats as very low risk (under 0.1% a year) from rivers, sea and surface water; other sources such as groundwater, sewers or burst mains are not covered. Road noise is Defra's modelled road-traffic level for 2021 (Lden: a 24-hour average weighted for evening and night) at the home's 10 m square; 55 dB is the level England reports as significant.${unplaced(rows)}</p>` : `<p class="note">No sales match the filters.</p>`;
+      <p class="note">Size, rooms, EPC rating and build period come from the home's Energy Performance Certificate; "–" means no certificate could be matched. Rooms are habitable rooms (bedrooms plus living rooms), not bedrooms. Tenure is from the Land Registry; it doesn't say how many years are left on a lease. Flood risk is the Environment Agency's 2025 assessment at the home's 10 m square, from rivers and sea and from surface water (heavy rain); "Very low (outside mapped areas)" means the home is outside every mapped risk zone, which the Environment Agency treats as very low risk (under 0.1% a year) from rivers, sea and surface water; other sources such as groundwater, sewers or burst mains are not covered. Noise is Defra's modelled level for 2021 (Lden: a 24-hour average weighted for evening and night) at the home's 10 m square: road traffic always, and rail (trains and trams) and aircraft when 50 dB or more; 55 dB is the level England reports as significant. Aircraft noise is from 2021, when flights were still below pre-Covid levels. Ground stability: "Coal: high risk" means the home is in a Coal Authority Development High Risk Area (recorded mine shafts or shallow workings that may affect the surface); "Coal: low risk" means it is on the old coalfield (the Coal Mining Reporting Area, where a coal mining search is advised when buying) but the recorded workings are deep or absent; "outside coalfield" means no recorded coal mining. Clay is the British Geological Survey's shrink–swell rating for the surrounding 5 km area (a national overview, not the ground under the home). Neither is a survey of the home.${unplaced(rows)}</p>` : `<p class="note">No sales match the filters.</p>`;
     updateHouses();
     // the explanation goes below the scrolling list, so scrolling stops at the last sale
     const note = $("salelist").querySelector("table") && $("salelist").querySelector(":scope > p.note");
@@ -1142,7 +1261,11 @@ function saleCard(k, withName) {
       ${fact("EPC rating", S.e[k] >= 0 ? epcBadge(S.e[k]) : "")}
       ${fact("Built", S.g[k] >= 0 ? bandLabel(S.g[k]) : "")}
       ${fact("Road noise", S.z[k] >= 0 ? noiseChip(S.z[k]) : "")}
+      ${fact("Rail noise", S.zr && S.zr[k] >= 0 ? noiseChip(S.zr[k]) : "")}
+      ${fact("Aircraft noise", S.za && S.za[k] >= 0 ? noiseChip(S.za[k]) : window.GM_LL && window.GM_LL.lat[k] ? `<span class="note">Outside airport noise contours</span>` : "")}
       ${fact("Flood risk", floodText(k) || (window.GM_LL && window.GM_LL.lat[k] ? FLOOD_VERY_LOW : ""))}
+      ${fact("Coal mining", coalText(k, true))}
+      ${fact("Clay", clayText(k, true))}
     </div>
     ${!S.f[k] ? `<div class="note">No Energy Performance Certificate matched, so size, rooms and rating are unknown.</div>` : ""}
   </div>`;
@@ -1200,6 +1323,7 @@ function housePopup(ks) {
       ? saleCard(newest(ks), false) + (histOf(newest(ks)) ? historyHtml(newest(ks)) : "")
       : ks.slice().sort((a, b) => S.d[b] - S.d[a]).map(k => saleCard(k, building)
           + (histOf(k) ? (building ? `<details class="hp-more"><summary>Price history (${histOf(k).length} sales)</summary>${historyHtml(k)}</details>` : historyHtml(k)) : "")).join("")}</div>
+    ${nearestSchoolsHtml(ks[0])}
     <div style="margin-top:6px"><a href="${mapsUrl(addr)}" target="_blank" rel="noopener">Google Maps ↗</a>${svLink(ks[0])}</div></div>`;
 }
 // House icons: every sale matching the filters in the selected neighbourhoods (search box), plus the
@@ -1289,7 +1413,8 @@ const pcSort = (a, b) => a.length - b.length || a.localeCompare(b, "en", { numer
 function postcodeMatches(q) {
   let up = pcNorm(q);
   if (!/^[A-Z]{1,2}\d/.test(up)) return [];
-  if (!up.includes(" ") && !PC_DISTRICTS.some(d => d.startsWith(up))) {
+  if (!up.includes(" ") && /^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$/.test(up)) up = up.slice(0, -3) + " " + up.slice(-3); // full postcode: the last 3 are the inward code
+  else if (!up.includes(" ") && !PC_DISTRICTS.some(d => d.startsWith(up))) {
     // typed without the space ("M202", "M202AA"): split after the longest district it starts with
     const out = PC_DISTRICTS.filter(d => up.startsWith(d) && up.length > d.length).sort((x, y) => y.length - x.length)[0];
     if (out) up = out + " " + up.slice(out.length);
@@ -1303,7 +1428,14 @@ function postcodeMatches(q) {
     keys = inw.length < 1 ? [] : [...new Set(PCS.filter(p => p.startsWith(out + " " + inw[0])).map(p => p.slice(0, out.length + 2)))].filter(k => k.startsWith(up));
     keys = keys.concat(PCS.filter(p => p.startsWith(up)).sort());
   }
-  return [...new Set(keys)].map(k => ({ kind: "pc", key: k, name: k, sub: `${pcKind(k)} · ${(PC_COUNT.get(k) || 0).toLocaleString("en-GB")} sale${PC_COUNT.get(k) === 1 ? "" : "s"}` }));
+  const found = [...new Set(keys)].map(k => ({ kind: "pc", key: k, name: k, sub: `${pcKind(k)} · ${(PC_COUNT.get(k) || 0).toLocaleString("en-GB")} sale${PC_COUNT.get(k) === 1 ? "" : "s"}` }));
+  // a full postcode with no sales since 2023: still findable, it leads to its neighbourhood
+  const full = /^[A-Z]{1,2}\d[A-Z\d]? \d[A-Z]{2}$/.test(up) ? up : null;
+  if (full && !found.some(m => m.key === full) && noSalePc(full) != null) {
+    const a = A[noSalePc(full)];
+    found.unshift({ kind: "pc", key: full, name: full, sub: `postcode · no sales since ${fmtDate(0).slice(-4)} · in ${a.hood}, ${a.lad}: shows the whole neighbourhood` });
+  }
+  return found;
 }
 const isPicked = m => m.kind === "pc" ? state.pcs.includes(m.key) : state.hoods.includes(m.key);
 function hoodSuggest(q, keepActive) {
@@ -1312,6 +1444,8 @@ function hoodSuggest(q, keepActive) {
     .sort((a, b) => (b.search.startsWith(t) - a.search.startsWith(t)) || a.name.localeCompare(b.name))
     .map(h => ({ kind: "hood", key: h.key, name: h.name, sub: `${h.lad} · ${h.idx.length} area${h.idx.length > 1 ? "s" : ""}` }));
   const all = (t ? postcodeMatches(q) : []).concat(hoods);
+  if (!NOPC && /^[A-Z]{1,2}\d/i.test(q.trim())) // load postcodes without sales, then refresh this list
+    loadNoPc().then(() => { if ($("hood-input").value === q) hoodSuggest(q, hoodActive >= 0); }); // highlight the first row if none was
   hoodTotal = all.length; hoodMatches = all.slice(0, HOOD_MAX);
   if (!keepActive) hoodActive = hoodRows() ? 0 : -1;
   const nPicked = state.hoods.length + state.pcs.length, allOn = hoodMatches.length && hoodMatches.every(isPicked);
@@ -1323,7 +1457,7 @@ function hoodSuggest(q, keepActive) {
     <span class="cb" aria-hidden="true"></span><span>${esc(m.name)} <small>· ${esc(m.sub)}</small></span></li>`));
   list.innerHTML = rows.join("")
     + (hoodTotal > HOOD_MAX ? `<li aria-disabled="true" class="info"><small>Showing ${HOOD_MAX} of ${hoodTotal}: type more to narrow down</small></li>` : "")
-    + (!hoodMatches.length && t ? `<li aria-disabled="true" class="info"><small>No neighbourhood or postcode with sales matches "${esc(q)}"</small></li>` : "")
+    + (!hoodMatches.length && t ? `<li aria-disabled="true" class="info"><small>No neighbourhood or postcode in Greater Manchester or Cheshire matches "${esc(q)}"</small></li>` : "")
     + (hoodMatches.length ? `<li aria-disabled="true" class="info foot"><small>${nPicked ? `${nPicked} picked` : "Tick one or more"}</small><button type="button" class="link" data-hood-done>Done</button></li>` : "");
   list.hidden = !t;
   $("hood-input").setAttribute("aria-expanded", !list.hidden);
@@ -1354,7 +1488,7 @@ $("hood-input").addEventListener("keydown", e => {
     e.preventDefault(); if (!n) return;
     hoodActive = (hoodActive + (e.key === "ArrowDown" ? 1 : -1) + n) % n;
     hoodSuggest($("hood-input").value, true);
-  } else if (e.key === "Enter" || (e.key === " " && hoodActive >= 0 && !$("hood-list").hidden)) {
+  } else if (e.key === "Enter") { // (Space types a space: postcodes and names have them)
     e.preventDefault(); if (hoodActive >= 0) hoodToggle(hoodActive);
   } else if (e.key === "Escape") hoodClose();
 });
@@ -1560,7 +1694,7 @@ document.addEventListener("click", e => {
     // the popup changed size: re-measure and re-position it WITHOUT rebuilding its content
     // (Popup.update() would re-render the HTML and lose what was just opened), then pan it into view
     if (openPopup && d.closest(".leaflet-popup")) {
-      openPopup._updateLayout(); openPopup._updatePosition(); if (openPopup._adjustPan) openPopup._adjustPan();
+      openPopup._updateLayout(); openPopup._updatePosition(); centerPopup(openPopup);
     }
   }, 0);
 });
@@ -1595,6 +1729,7 @@ function schoolPopup(s) {
   return `<div class="school-pop" style="max-height:${popupMaxH()}px"><b>${esc(s.name)}</b>${sectorTag(s)}<div class="note">${esc(s.type)}</div><div class="note">${facts}</div>
     <div style="margin:6px 0 2px">${gradeHtml(s)}</div>
     <div class="note">${inspWhen}</div>
+    <div class="zone-line" data-zone-line="${SC.indexOf(s)}"></div>
     ${pupilsHtml(s)}
     <div class="psecs">
       ${popSec("inspection", "Inspection details", s.grades.length ? `${s.grades.length} areas graded` : "", inspBody)}
@@ -1698,9 +1833,14 @@ function refreshBusStops() {
   for (const [j, mk] of busMarkers) if (!keep.has(j)) { stopLayers.b.removeLayer(mk); busMarkers.delete(j); }
 }
 map.on("moveend", refreshBusStops);
-const noiseOverlay = L.tileLayer.wms("https://environment.data.gov.uk/geoservices/datasets/562c9d56-7c2d-4d42-83bb-578d6e97a517/wms", {
-  layers: "Road_Noise_Lden_England_Round_4_All", format: "image/png", transparent: true, opacity: 0.75, version: "1.3.0",
-  attribution: "Road noise © Defra (Round 4, 2021)", pane: "noise", maxZoom: 18 });
+const NOISE_WMS = {
+  road: ["https://environment.data.gov.uk/geoservices/datasets/562c9d56-7c2d-4d42-83bb-578d6e97a517/wms", "Road_Noise_Lden_England_Round_4_All"],
+  rail: ["https://environment.data.gov.uk/spatialdata/noise-data/wms", "Rail_Noise_Lden_England_Round_4_All"],
+  air: ["https://environment.data.gov.uk/spatialdata/airport-noise-all-metrics-england-round-4/wms", "Airport_Noise_ALL_Lden"],
+};
+const noiseLayers = Object.fromEntries(Object.entries(NOISE_WMS).map(([k, [url, layer]]) => [k, L.tileLayer.wms(url, {
+  layers: layer, format: "image/png", transparent: true, opacity: 0.75, version: "1.3.0",
+  attribution: "Noise © Defra (Round 4, 2021)", pane: "noise", maxZoom: 18 })]));
 map.createPane("noise").style.zIndex = 420; // above neighbourhood colours, below stops and schools
 map.getPane("noise").style.pointerEvents = "none";
 // ---------- flood risk overlays (Environment Agency, National Flood Risk Assessment 2025)
@@ -1721,6 +1861,65 @@ function floodText(k) { // the home's flood risk, both sources
   if (r < 0 && w < 0) return "";
   return [r >= 0 ? `${floodChip(r)} <span class="note">rivers/sea</span>` : "", w >= 0 ? `${floodChip(w)} <span class="note">surface water</span>` : ""].filter(Boolean).join("<br>");
 }
+// ---------- coal mining risk areas (Coal Authority / Mining Remediation Authority)
+const COAL = { high: { label: "High risk area", color: "#b45309", fill: 0.45 }, low: { label: "Coal mining reporting area (low risk)", color: "#a8a29e", fill: 0.3 } };
+const coalChip = (code, long) => code === 2
+  ? `<span class="noise"><i style="background:${COAL.high.color}"></i><b>${long ? "Development High Risk Area" : "Coal: high risk"}</b></span>`
+  : `<span class="noise"><i style="background:${COAL.low.color}"></i>${long ? "Coal mining reporting area (low risk)" : "Coal: low risk"}</span>`;
+function coalText(k, long) { // only for homes the coalfield touches
+  const c = S.cm ? S.cm[k] : -1;
+  if (c < 1) return "";
+  return coalChip(c, long) + (long ? `<div class="note">${c === 2 ? "Recorded mine entries or shallow workings nearby may affect the ground. Ask for a coal mining search (CON29M) and a survey." : "Old workings here are deep or not recorded near the surface. A coal mining search is still advised."}</div>` : "");
+}
+// clay shrink-swell (BGS GeoSure 5 km hex grid): class per 5 km hexagon, +10 = localised significant spots
+const CLAY = [{ label: "Very low", color: "#f5f3ff" }, { label: "Low", color: "#ddd6fe" }, { label: "Moderate", color: "#a78bfa" }, { label: "Significant", color: "#6d28d9" }];
+const clayChip = c => `<span class="noise"><i style="background:${CLAY[c % 10].color}"></i>${c % 10 >= 2 ? `<b>${CLAY[c % 10].label}</b>` : CLAY[c % 10].label}</span>`;
+function clayText(k, long) {
+  const c = S.cl ? S.cl[k] : -1; if (c < 0) return "";
+  return clayChip(c) + (long ? ` <span class="note">shrink–swell, 5 km area</span>` + (c >= 10 ? `<div class="note">BGS notes spots of significant shrink–swell clay in this 5 km area.</div>` : "")
+    + (c % 10 >= 2 ? `<div class="note">Clay here can shrink in dry summers and swell when wet, a common cause of subsidence. A survey checks the ground under the home.</div>` : "") : "");
+}
+function groundCell(k) {
+  const coalPart = coalText(k, false) || (S.cm && S.cm[k] === 0 ? `<span class="note">Coal: outside coalfield</span>` : "");
+  const clayPart = S.cl && S.cl[k] >= 0 ? `<span class="noise"><i style="background:${CLAY[S.cl[k] % 10].color}"></i>Clay: ${S.cl[k] % 10 >= 2 ? `<b>${CLAY[S.cl[k] % 10].label.toLowerCase()}</b>` : CLAY[S.cl[k] % 10].label.toLowerCase()}</span>` : "";
+  return [coalPart, clayPart].filter(Boolean).join("<br>") || "–";
+}
+map.createPane("coal").style.zIndex = 412; // above neighbourhood colours and school zones, below flood and noise
+map.getPane("coal").style.pointerEvents = "none";
+const coalRenderer = L.canvas({ pane: "coal" }); // thousands of shapes: canvas is much lighter than SVG
+const coalLayers = {};
+let coalLoading = null;
+const loadCoal = () => window.GM_COAL ? Promise.resolve() : (coalLoading ||= loadScript("coal.js"));
+function renderCoal() {
+  const want = state.coal, lg = $("clegend");
+  lg.hidden = !want.length;
+  const coalWant = want.filter(k => COAL[k]);
+  lg.innerHTML = (coalWant.length ? `<b>Coal mining (Coal Authority):</b>` + coalWant.map(k => `<span class="noise"><i style="background:${COAL[k].color};opacity:${COAL[k].fill + 0.3}"></i>${COAL[k].label}</span>`).join("")
+    + `<span>High risk: recorded mine entries or shallow workings that may affect the surface.</span>` : "")
+    + (want.includes("clay") ? `${coalWant.length ? `<span style="flex-basis:100%;height:0"></span>` : ""}<b>Clay shrink–swell (BGS, 5 km areas):</b>` + CLAY.slice(1).map(c => `<span class="noise"><i style="background:${c.color}"></i>${c.label}</span>`).join("")
+      + `<span>dashed outline: spots of significant clay inside. A national overview, not the ground under a home.</span>` : "");
+  renderClay();
+  for (const k of Object.keys(COAL)) if (!want.includes(k) && coalLayers[k] && map.hasLayer(coalLayers[k])) map.removeLayer(coalLayers[k]);
+  if (!coalWant.length) return;
+  loadCoal().then(() => {
+    for (const k of state.coal.filter(x => COAL[x])) {
+      coalLayers[k] ||= L.polygon(window.GM_COAL[k], { renderer: coalRenderer, pane: "coal", color: COAL[k].color, weight: k === "high" ? 0.8 : 0,
+        fillColor: COAL[k].color, fillOpacity: COAL[k].fill, interactive: false });
+      if (!map.hasLayer(coalLayers[k])) coalLayers[k].addTo(map);
+    }
+  });
+}
+let clayLayer = null, clayLoading = null;
+function renderClay() {
+  const on = state.coal.includes("clay");
+  if (!on) { if (clayLayer && map.hasLayer(clayLayer)) map.removeLayer(clayLayer); return; }
+  (window.GM_CLAY ? Promise.resolve() : (clayLoading ||= loadScript("clay.js"))).then(() => {
+    if (!state.coal.includes("clay")) return;
+    clayLayer ||= L.layerGroup(window.GM_CLAY.map(([c, local, ring]) => L.polygon(ring, { pane: "coal", renderer: coalRenderer, interactive: false,
+      color: local ? "#4c1d95" : "#7c3aed", weight: local ? 1.2 : 0.5, dashArray: local ? "4 3" : null, opacity: 0.7, fillColor: CLAY[c].color, fillOpacity: 0.45 })));
+    if (!map.hasLayer(clayLayer)) clayLayer.addTo(map);
+  });
+}
 function renderFlood() {
   for (const k of Object.keys(floodLayers)) {
     const on = state.flood.includes(k);
@@ -1733,14 +1932,18 @@ function renderFlood() {
     + `<span>chance of flooding each year: high over 3.3%, medium 1–3.3%, low 0.1–1%, very low under 0.1%</span>`;
 }
 function renderNoise() {
-  const on = !!state.noise;
+  const on = state.noise;
   if (typeof updateSummaries === "function" && F.noise) updateSummaries();
-  if (on && !map.hasLayer(noiseOverlay)) noiseOverlay.addTo(map);
-  if (!on && map.hasLayer(noiseOverlay)) map.removeLayer(noiseOverlay);
-  $("nlegend").hidden = !on;
-  $("nlegend").innerHTML = `<b>Road noise (Lden):</b>` + D.noiseBands.map((b, k) =>
+  for (const k of Object.keys(noiseLayers)) {
+    const want = on.includes(k);
+    if (want && !map.hasLayer(noiseLayers[k])) noiseLayers[k].addTo(map);
+    if (!want && map.hasLayer(noiseLayers[k])) map.removeLayer(noiseLayers[k]);
+  }
+  $("nlegend").hidden = !on.length;
+  $("nlegend").innerHTML = `<b>${Object.keys(NOISE_SRC).filter(k => on.includes(k)).map((k, i) => i ? NOISE_SRC[k].short.toLowerCase() : NOISE_SRC[k].short).join(", ").replace(/, ([^,]*)$/, " and $1")} noise (Lden):</b>` + D.noiseBands.map((b, k) =>
     `<span class="noise"><i style="background:${D.noiseColors[k]}"></i>${noiseLabel(k)}</span>`).join("")
-    + `<span>55 dB+ is the level England reports as significant</span>`;
+    + `<span>55 dB+ is the level England reports as significant</span>`
+    + (on.includes("air") ? `<span>Aircraft: Manchester and Liverpool airports' contours for 2021, when flights were still below pre-Covid levels</span>` : "");
 }
 function renderStops() {
   for (const m of ["r", "t", "b"]) {
@@ -1906,7 +2109,7 @@ function showZone(latlng) {
   if (!best) { zoneAt = null; zoneHi.clearLayers(); zoneInfo.getContainer().hidden = true; return; }
   if (zoneAt === best) return;
   zoneAt = best; zoneHi.clearLayers();
-  L.polygon(best[2], { pane: "zones", fill: false, color: "#111", weight: 3, interactive: false }).addTo(zoneHi);
+  L.polygon(best[2], { pane: "zones", fill: false, color: "#111", weight: 3, dashArray: "7 5", interactive: false }).addTo(zoneHi); // dashed: not a neighbourhood outline
   const c = zoneInfo.getContainer(); c.hidden = false; c.innerHTML = zoneHtml(best);
 }
 let zoneRaf = 0, zoneLL = null; // once per frame, for the latest pointer position
@@ -1919,16 +2122,69 @@ function renderZones() {
   if (!ph) { if (zoneInfo._map) zoneInfo.remove(); return; }
   if (!zoneInfo._map) zoneInfo.setPosition(compact() ? "topright" : "bottomleft").addTo(map);
   zoneInfo.getContainer().hidden = true;
-  lg.innerHTML = `<b>Nearest-school zones (state ${ph === "P" ? "primaries" : "secondaries"}):</b><span>the homes closer to each school than to any other, shaded by its Ofsted grade.</span>
+  lg.innerHTML = `<b>Nearest-school zones (state ${ph === "P" ? "primaries" : "secondaries"}):</b><span>each outline is the area closer to one school than to any other. Hover or tap the map to see which school, or click a school to outline its zone.</span>
     <span><b>Not official catchment areas</b>: councils here mostly allocate by distance, but the cut-off changes every year and faith, single-sex and oversubscribed schools differ. Check the council's admissions booklet for the "last distance offered".</span>
-    <span>Left out: ${ph === "P" ? "junior-only schools (they admit from linked infant schools)" : "selective grammar schools and 14–19 schools"}. Hover or tap the map to see the zone.</span>`;
+    <span>Left out: ${ph === "P" ? "junior-only schools (they admit from linked infant schools)" : "selective grammar schools and 14–19 schools"}.</span>`;
   loadZones().then(() => {
     if (state.zones[0] !== ph) return;
     for (const z of window.GM_ZONES[ph]) {
-      const p = L.polygon(z[2], { pane: "zones", color: "#3d3c38", weight: 1, opacity: 0.7, fillColor: GRADE[SC[z[0]].cat].color, fillOpacity: 0.22, interactive: false });
+      // outlines only: the neighbourhood colours keep one meaning; the grade is on the school icons
+      const p = L.polygon(z[2], { pane: "zones", fill: false, color: "#2b2a27", weight: 1.3, opacity: 0.75, interactive: false });
       zonePolys[z[0]] = p; zoneLayer.addLayer(p);
     }
   });
+}
+// A clicked state school's own zone, outlined whether or not the zones layer is on
+const schoolZoneLayer = L.layerGroup().addTo(map);
+// the same schools the build draws zones for (see build_data.py)
+const zoneEligible = s => s.sector === "State" && (s.phase === "P" || s.phase === "S") && s.admissions !== "Selective"
+  && !!s.ages && +s.ages.split("-")[0] <= (s.phase === "P" ? 5 : 11);
+const zoneOf = j => { const Z = window.GM_ZONES, s = SC[j]; return Z && Z[s.phase] ? Z[s.phase].find(z => z[0] === j) || null : null; };
+const zoneSize = z => z[1] >= 100 ? (z[1] / 100).toFixed(1) + " km²" : z[1] + " ha";
+function zoneLineText(j) {
+  const s = SC[j], none = why => `<b>No nearest-school zone:</b> ${why}`;
+  if (s.sector !== "State") return none("private schools don't admit by distance.");
+  if (s.admissions === "Selective") return none("a selective school, admitting by entrance test.");
+  if (s.phase === "P" && s.ages && +s.ages.split("-")[0] > 5) return none("a junior school, admitting from linked infant schools.");
+  if (!zoneEligible(s)) return none("it doesn't admit at the usual age.");
+  const z = zoneOf(j);
+  return z ? `<b>Nearest-school zone: ${zoneSize(z)}</b>, outlined on the map: the homes closer to this school than to any other state ${s.phase === "P" ? "primary" : "secondary"}.
+    <div class="note">Not an official catchment area. The outline stays until you click the map.</div>`
+    : none("the school is outside the covered areas.");
+}
+function fillZoneLine(root, popup) {
+  const el = root.querySelector("[data-zone-line]"); if (!el) return;
+  const j = +el.dataset.zoneLine;
+  loadZones().then(() => {
+    el.innerHTML = zoneLineText(j);
+    if (popup && popup.isOpen() && popup._updateLayout) { popup._updateLayout(); popup._updatePosition(); centerPopup(popup); }
+  });
+}
+schoolMarkers.forEach((m, j) => {
+  m.on("popupopen", () => {
+    schoolZoneLayer.clearLayers();
+    if (!zoneEligible(SC[j])) return;
+    loadZones().then(() => {
+      const z = zoneOf(j); if (!z || !m.isPopupOpen()) return;
+      L.polygon(z[2], { pane: "zones", color: "#111", weight: 3, dashArray: "7 5", fillColor: "#111", fillOpacity: 0.1, interactive: false }).addTo(schoolZoneLayer);
+    });
+  });
+});
+// the outline stays after the popup closes (the popup often covers the zone) until the next map click
+map.on("click", () => schoolZoneLayer.clearLayers());
+// Nearest state primary and secondary to a home (straight line), for house popups; same schools as the zones
+function nearestSchoolsHtml(k) {
+  const ll = llOf(k); if (!ll) return "";
+  const cos = Math.cos(ll[0] * Math.PI / 180), best = {};
+  SC.forEach((s, j) => {
+    if (!zoneEligible(s)) return;
+    const dx = (s.lon - ll[1]) * cos, dy = s.lat - ll[0], d = Math.sqrt(dx * dx + dy * dy) * 111320;
+    if (!best[s.phase] || d < best[s.phase][1]) best[s.phase] = [j, d];
+  });
+  const row = (ph, label) => { if (!best[ph]) return ""; const [j, d] = best[ph], s = SC[j];
+    return `<span class="hp-k">${label}</span><span><a href="#" data-school="${j}">${esc(s.name)}</a> <span class="note">${km(d)}</span><br>${gradeHtml(s)}</span>`; };
+  return `<div class="hp-schools"><div class="hp-grid">${row("P", "Primary")}${row("S", "Secondary")}</div>
+    <div class="note">Nearest state schools in a straight line, not catchment areas. Faith, single-sex and selective schools admit differently.</div></div>`;
 }
 // nearest everyday places for the area panel (computed in the build; names load with amenities.js)
 const NEAR_LABEL = { "Supermarket": "supermarket", "GP surgery": "GP", "Pharmacy": "pharmacy", "Dentist": "dentist", "Park": "park", "Playground": "playground" };
@@ -1959,12 +2215,34 @@ document.addEventListener("click", e => {
   });
 });
 
+// Pan so a popup sits in the middle of the map (top-aligned if it's taller than the map). Waits for
+// any running pan or zoom (e.g. after jumping to a school from a list) so the measurement is right.
+function centerPopup(popup) {
+  if (compact()) return; // phones show popups in the bottom sheet
+  const go = () => requestAnimationFrame(() => {
+    const el = popup.getElement(); if (!el || !popup.isOpen()) return;
+    const mr = map.getContainer().getBoundingClientRect(), pr = el.getBoundingClientRect();
+    const dx = pr.left + pr.width / 2 - (mr.left + mr.width / 2);
+    const dy = pr.height > mr.height - 16 ? pr.top - mr.top - 8 : pr.top + pr.height / 2 - (mr.top + mr.height / 2);
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) map.panBy([dx, dy]);
+  });
+  if (map._animatingZoom || (map._panAnim && map._panAnim._inProgress)) map.once("moveend", go); else go();
+  // some popups grow after opening (bus lines, nearby sales, school zone load later): centre again
+  const el = popup.getElement();
+  if (el && window.ResizeObserver && !popup._centerRO) {
+    let h = el.offsetHeight;
+    popup._centerRO = new ResizeObserver(() => { if (Math.abs(el.offsetHeight - h) > 8) { h = el.offsetHeight; go(); } });
+    popup._centerRO.observe(el);
+    popup.once("remove", () => { popup._centerRO.disconnect(); popup._centerRO = null; });
+  }
+}
 // bottom sheet wiring: Leaflet popups (houses, schools) are hidden on phones and shown in the sheet instead
 map.on("popupopen", e => { openPopup = e.popup; });
 map.on("popupclose", e => { if (openPopup === e.popup) openPopup = null; });
 map.on("popupopen", e => {
   const content = e.popup.getElement().querySelector(".leaflet-popup-content");
-  if (compact()) { showSheet(content.innerHTML); fillNear($("sheet-body")); fillLines($("sheet-body")); } else { fillNear(content); fillLines(content); }
+  if (compact()) { showSheet(content.innerHTML); fillNear($("sheet-body")); fillLines($("sheet-body")); fillZoneLine($("sheet-body")); }
+  else { fillNear(content); fillLines(content); fillZoneLine(content, e.popup); centerPopup(e.popup); }
 });
 map.on("popupclose", () => { if (compact()) hideSheet(); });
 $("sheet-close").addEventListener("click", () => { map.closePopup(); hideSheet(); });
@@ -1980,7 +2258,7 @@ function updateSummaries() {
     state.built.length ? "built " + F.built.label() : "", state.priceMin || state.priceMax ? priceLabel() : "", F.period.label()];
   $("sum-filters").textContent = f.filter(Boolean).join(" · ");
   const sel = $("f-metric"), metric = sel.options[sel.selectedIndex].text.replace(/^\s*↳\s*/, "").replace(/\s*\(.*\)$/, "");
-  const l = ["Colour: " + metric, state.schools.length ? "Schools" : "", state.transport.length ? "Transport" : "", state.noise ? "Road noise" : "", state.flood.length ? "Flood risk" : "", state.amen.length ? "Amenities" : "", state.zones.length ? "School zones" : ""];
+  const l = ["Colour: " + metric, state.schools.length ? "Schools" : "", state.transport.length ? "Transport" : "", state.noise.length ? "Noise" : "", state.flood.length ? "Flood risk" : "", state.coal.length ? "Ground stability" : "", state.amen.length ? "Amenities" : "", state.zones.length ? "School zones" : ""];
   $("sum-layers").textContent = l.filter(Boolean).join(" · ");
 }
 
@@ -2002,9 +2280,11 @@ function render() {
   geoLayer.eachLayer(styleLayer);
   const ladKey = state.lad.slice().sort().join("|") + "#" + state.hoods.slice().sort().join("|") + "#" + state.pcs.slice().sort().join("|");
   if (ladKey !== lastLad) { lastLad = ladKey; fitScope(); }
-  renderLabels(); renderLegend(); renderSchools(); renderStops(); renderNoise(); renderFlood(); renderAmenities(); renderZones(); updateSummaries(); renderHoodChips(); renderTrend(); renderTiles(); renderBars(); renderScatter(); renderArea();
+  renderLabels(); renderLegend(); renderSchools(); renderStops(); renderNoise(); renderFlood(); renderCoal(); renderAmenities(); renderZones(); updateSummaries(); renderHoodChips(); renderTrend(); renderTiles(); renderBars(); renderScatter(); renderArea();
 }
 render();
+// a saved pick that is a postcode without sales needs the full postcode list to find its neighbourhood
+if (state.pcs.some(k => k.split(" ")[1]?.length === 3 && !PCS.includes(k))) loadNoPc().then(() => { lastLad = null; render(); });
 })();
 </script>
 </body>

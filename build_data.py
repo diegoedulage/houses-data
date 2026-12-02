@@ -11,6 +11,9 @@ Outputs (site/):
   schools.js     schools, Ofsted grades, pupil census
   stops.js       bus, tram and rail stops
   zones.js       nearest-school zones (state primaries and secondaries), loaded when shown
+  coal.js        coal mining risk areas (Coal Authority), loaded when shown
+  clay.js        clay shrink-swell 5 km hexagons (BGS GeoSure), loaded when shown
+  allpc.js       postcodes with no sales, so the search finds them (loaded on first postcode search)
 
 Run:  .venv/bin/python -I build_data.py
 """
@@ -436,47 +439,67 @@ if (EXT / "amenities.parquet").exists():
         a["am"] = {"near": near, "food800": int((food & (d <= 800)).sum())}
     print(f"Amenities: {len(am):,} places from OpenStreetMap (site/amenities.js {(OUT / 'amenities.js').stat().st_size / 1e6:.1f} MB)")
 
-# ---------------------------------------------------------------- road noise
-# Defra strategic noise map, Round 4 (2021 modelling), road traffic Lden (day-evening-night average),
-# fetched as palette PNG tiles by fetch_noise.py. Each palette colour is one 5 dB band. Each home
-# takes the band of the 10 m cell it sits in; if that cell has no value, the median of the 5 x 5
-# cells around it. (Taking the loudest nearby cell instead overstates exposure: 91% vs 38% at 55 dB+.)
+# ---------------------------------------------------------------- noise (road, rail, aircraft)
+# Defra strategic noise maps, Round 4 (2021 modelling), Lden (day-evening-night average), fetched as
+# palette PNG tiles by fetch_noise.py. Each palette colour is one 5 dB band, the same bands and
+# colours on all three maps. Each home takes the band of the 10 m cell it sits in. For road and rail
+# (modelled everywhere), a cell with no value takes the median of the 5 x 5 cells around it. (Taking
+# the loudest nearby cell instead overstates exposure: 91% vs 38% at 55 dB+ for road.) The aircraft
+# map only covers the airports' contours; homes outside them are quieter than the lowest contour
+# and get no band (-1).
 NOISE_BANDS = ["under 40", "40-45", "45-50", "50-55", "55-60", "60-65", "65-70", "70-75", "75-80", "80+"]
 NOISE_COLORS = ["#ffffff", "#b8d6d1", "#cee4cc", "#e2f2bf", "#f3c683", "#e87e4d", "#cd463e", "#a11a4d", "#75085c", "#430a4a"]
 NOISE_TILE = 20_000
-noise = np.full(len(sales), -1, dtype=int)
-noise_tiles = {}
-for f in (EXT / "noise").glob("lden_*_*.png"):
+
+
+def noise_at(prefix, fill_gaps):
     from PIL import Image
-    _, e0, n0 = f.stem.split("_")
-    img = Image.open(f)
-    pal = img.getpalette() or []
-    trans = img.info.get("transparency")
-    lut = np.full(256, -1, dtype=np.int8)
-    for k in range(len(pal) // 3):
-        hexc = "#%02x%02x%02x" % tuple(pal[3 * k:3 * k + 3])
-        alpha = trans[k] if isinstance(trans, (bytes, list, tuple)) and k < len(trans) else (0 if trans == k else 255)
-        if alpha and hexc in NOISE_COLORS:
-            lut[k] = NOISE_COLORS.index(hexc)
-    noise_tiles[(int(e0), int(n0))] = lut[np.asarray(img)]
-if noise_tiles:
-    sx_, sy_ = to_bng.transform(np.array(sale_lon) / 1e5, np.array(sale_lat) / 1e5)
+    out = np.full(len(sales), -1, dtype=int)
+    tiles = {}
+    for f in (EXT / "noise").glob(f"{prefix}_*_*.png"):
+        _, e0, n0 = f.stem.split("_")
+        img = Image.open(f)
+        if img.mode != "P":
+            img = img.convert("RGBA").quantize(colors=256, method=Image.Quantize.FASTOCTREE)
+        pal = img.getpalette() or []
+        trans = img.info.get("transparency")
+        lut = np.full(256, -1, dtype=np.int8)
+        for k in range(len(pal) // 3):
+            hexc = "#%02x%02x%02x" % tuple(pal[3 * k:3 * k + 3])
+            alpha = trans[k] if isinstance(trans, (bytes, list, tuple)) and k < len(trans) else (0 if trans == k else 255)
+            if alpha and hexc in NOISE_COLORS:
+                lut[k] = NOISE_COLORS.index(hexc)
+        tiles[(int(e0), int(n0))] = lut[np.asarray(img)]
+    if not tiles:
+        return None
     for k in np.where(np.array(sale_lat) != 0)[0]:
         e0, n0 = int(sx_[k] // NOISE_TILE * NOISE_TILE), int(sy_[k] // NOISE_TILE * NOISE_TILE)
-        t = noise_tiles.get((e0, n0))
+        t = tiles.get((e0, n0))
         if t is None:
             continue
         c, r = int((sx_[k] - e0) // 10), int((n0 + NOISE_TILE - sy_[k]) // 10)
         if 0 <= r < t.shape[0] and 0 <= c < t.shape[1] and t[r, c] >= 0:
-            noise[k] = int(t[r, c])
-        else:
+            out[k] = int(t[r, c])
+        elif fill_gaps:
             win = t[max(r - 2, 0):r + 3, max(c - 2, 0):c + 3]
             win = win[win >= 0]
-            noise[k] = int(np.median(win)) if win.size else -1
-    print(f"Road noise: {(noise >= 0).mean():.0%} of sales with a noise band, "
-          f"{(noise >= 4).sum() / max((noise >= 0).sum(), 1):.0%} of those at 55 dB Lden or more")
-else:
-    print("No noise tiles (data/extracts/noise/): run fetch_noise.py, then make_extracts.py noise")
+            out[k] = int(np.median(win)) if win.size else -1
+    return out
+
+
+sx_, sy_ = to_bng.transform(np.array(sale_lon) / 1e5, np.array(sale_lat) / 1e5)
+placed_sales = (np.array(sale_lat) != 0).sum()
+noise_src = {}
+for key, prefix, label, fill in [("z", "lden", "Road", True), ("zr", "rail", "Rail", True), ("za", "air", "Aircraft", False)]:
+    v = noise_at(prefix, fill)
+    if v is None:
+        print(f"No {label.lower()} noise tiles (data/extracts/noise/{prefix}_*): run fetch_noise.py, then make_extracts.py noise")
+        v = np.full(len(sales), -1, dtype=int)
+    else:
+        print(f"{label} noise: {(v >= 0).sum() / max(placed_sales, 1):.0%} of placed sales with a band, "
+              f"{(v >= 4).sum() / max(placed_sales, 1):.1%} at 55 dB Lden or more")
+    noise_src[key] = v
+noise = noise_src["z"]
 # ---------------------------------------------------------------- flood risk
 # Environment Agency National Flood Risk Assessment (2025): risk of flooding from rivers and sea, and
 # from surface water, fetched as palette PNG tiles by fetch_flood.py. Each home takes the band of the
@@ -556,14 +579,87 @@ if (EXT / "flood").exists():
 else:
     print("No flood tiles (data/extracts/flood/): run fetch_flood.py, then make_extracts.py flood")
 
+# ---------------------------------------------------------------- coal mining (ground stability)
+# Coal Authority coal mining risk areas (fetch_ground.py -> make_extracts.py ground). Each placed home
+# is 2 = in a Development High Risk Area (recorded mine entries or shallow workings that may affect
+# the surface), 1 = elsewhere in the Coal Mining Reporting Area (low risk), 0 = outside the
+# coalfield, -1 = not placed. The map layer (site/coal.js) uses the same shapes, simplified to 5 m.
+coal = np.full(len(sales), -1, dtype=int)
+coal_geo = {}
+if (EXT / "ground" / "coal_high.wkb").exists():
+    placed_k = np.where(np.array(sale_lat) != 0)[0]
+    coal[placed_k] = 0
+    for code, k in ((1, "low"), (2, "high")):
+        g = shapely.from_wkb((EXT / "ground" / f"coal_{k}.wkb").read_bytes())
+        shapely.prepare(g)
+        inside = shapely.contains_xy(g, sx_[placed_k], sy_[placed_k])
+        coal[placed_k[inside]] = np.maximum(coal[placed_k[inside]], code)
+        polys = []  # Leaflet multipolygon: polygons -> rings -> [lat, lon]
+        for poly in getattr(g.simplify(5), "geoms", [g.simplify(5)]):
+            if poly.geom_type != "Polygon" or poly.area < 25:
+                continue
+            rings = []
+            for ring in [poly.exterior, *poly.interiors]:
+                lon, lat = to_wgs.transform(*np.array(ring.coords).T)
+                rings.append([[round(b, 5), round(a, 5)] for a, b in zip(lon, lat)])
+            polys.append(rings)
+        coal_geo[k] = polys
+    (OUT / "coal.js").write_text("window.GM_COAL=" + json.dumps(coal_geo, separators=(",", ":")) + ";")
+    print(f"Coal mining: {(coal == 2).sum() / max(len(placed_k), 1):.1%} of placed sales in a high risk area, "
+          f"{(coal >= 1).sum() / max(len(placed_k), 1):.1%} in the reporting area")
+else:
+    print("No coal mining areas (data/extracts/ground/): run fetch_ground.py, then make_extracts.py ground")
+
+# ---------------------------------------------------------------- clay shrink-swell (BGS GeoSure 5 km hex grid)
+# Generalised for a national overview, NOT for a single site: each home takes its 5 km hexagon's
+# class: 1 Low, 2 Moderate, 3 Significant, 0 = hexagon not in the grid (very low or none), -1 not
+# placed; +10 when BGS flags localised significant spots inside the hexagon. site/clay.js = hexagons.
+clay = np.full(len(sales), -1, dtype=int)
+if (EXT / "ground" / "shrink_swell.parquet").exists():
+    hx = pd.read_parquet(EXT / "ground" / "shrink_swell.parquet")
+    hg = shapely.from_wkb(hx.wkb.to_numpy())
+    placed_k = np.where(np.array(sale_lat) != 0)[0]
+    clay[placed_k] = 0
+    for j, g in enumerate(hg):
+        shapely.prepare(g)
+        inside = placed_k[shapely.contains_xy(g, sx_[placed_k], sy_[placed_k])]
+        clay[inside] = int(hx.cls.iloc[j]) + (10 if hx.local.iloc[j] else 0)
+    hexes = []
+    for j, g in enumerate(hg):
+        poly = max(getattr(g, "geoms", [g]), key=lambda p: p.area)
+        lon, lat = to_wgs.transform(*np.array(poly.exterior.coords).T)
+        hexes.append([int(hx.cls.iloc[j]), int(hx.local.iloc[j]), [[round(b, 4), round(a, 4)] for a, b in zip(lon, lat)]])
+    (OUT / "clay.js").write_text("window.GM_CLAY=" + json.dumps(hexes, separators=(",", ":")) + ";")
+    c = clay[placed_k] % 10
+    print(f"Clay shrink-swell (5 km): placed sales " + ", ".join(f"{n} {(c == k).mean():.0%}" for k, n in
+          enumerate(["not rated", "low", "moderate", "significant"])))
+else:
+    print("No clay shrink-swell hexagons (data/extracts/ground/shrink_swell.parquet): see README")
+
 sales_idx_area = np.array([idx[c] for c in sales.lsoa21cd])
 for i, a in enumerate(areas):
     z = noise[(sales_idx_area == i) & (noise >= 0)]
     a["noisy"] = round(float((z >= 4).mean()) * 100) if len(z) else None  # % of sold homes at 55 dB+
     placed = (sales_idx_area == i) & (np.array(sale_lat) != 0)
+    if placed.any() and (coal >= 0).any():  # % of placed homes in the coal mining high risk area / reporting area
+        a["coalHigh"] = round(float((coal[placed] == 2).mean()) * 100, 1)
+        a["coalArea"] = round(float((coal[placed] >= 1).mean()) * 100)
+    if placed.any() and (clay >= 0).any():  # clay shrink-swell class of the area's homes (most common)
+        cl = clay[placed] % 10
+        a["clay"] = int(np.bincount(cl, minlength=4).argmax())
+    for key, name in (("zr", "railNoisy"), ("za", "airNoisy")):  # % of placed homes at 55 dB+ (no band = quieter)
+        a[name] = round(float((noise_src[key][placed] >= 4).mean()) * 100, 1) if placed.any() else None
     a["flood"] = round(float(((flood_r[placed] >= 2) | (flood_s[placed] >= 2)).mean()) * 100) if placed.any() else None
 
 POSTCODES = sorted(sales.postcode.unique())      # sale postcodes, for postcode search and filtering
+# Every other postcode in the covered areas (no sale since SALES_FROM: new builds, flats not yet resold,
+# businesses), so the search can still find it and show its neighbourhood. site/allpc.js, loaded on
+# first postcode search: [[area index, "PC1|PC2|..."], ...].
+_np = lookup[lookup.lsoa21cd.isin(idx) & ~lookup.pcds.isin(set(POSTCODES))]
+_np = _np.assign(a=_np.lsoa21cd.map(idx)).sort_values(["a", "pcds"])
+(OUT / "allpc.js").write_text("window.GM_ALLPC=" + json.dumps([[int(a), "|".join(g.pcds)] for a, g in _np.groupby("a")],
+                                                                separators=(",", ":")) + ";")
+print(f"Postcodes without sales (searchable): {len(_np):,}")
 pc_index = {p: i for i, p in enumerate(POSTCODES)}
 
 data = {
@@ -591,6 +687,10 @@ data = {
         "g": sales.g.astype(int).tolist(),
         "fr": flood_r.tolist(),              # flood risk from rivers and sea, index into FLOOD_BANDS (-1 = none)
         "fs": flood_s.tolist(),              # flood risk from surface water (-1 = none)
+        "cl": clay.tolist(),                 # clay shrink-swell (5 km hexagon): 0 not rated, 1 low, 2 moderate, 3 significant, +10 localised significant spots
+        "cm": coal.tolist(),                 # coal mining: 2 high risk area, 1 reporting area (low risk), 0 outside, -1 unknown
+        "zr": noise_src["zr"].tolist(),      # rail noise band (-1 = unknown)
+        "za": noise_src["za"].tolist(),      # aircraft noise band (-1 = outside the airports' contours)
         "z": noise.tolist(),                 # road noise band index into NOISE_BANDS (-1 = unknown)   # construction age band index into AGE_BANDS
     },
 }
