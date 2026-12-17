@@ -270,21 +270,62 @@ def step_schools():
     return True
 
 
-COMMUTE_DATE = "20261208"   # a normal Tuesday inside the timetable's validity (no bank holiday or school break)
+COMMUTE_DATE = "20261217"   # a normal weekday inside both timetables (bus/tram GTFS and the rail file), no bank holiday or school break
 COMMUTE_ARRIVE = 9 * 3600  # arrive in Manchester city centre by 09:00
 CITY_CENTRE = [(53.4781, -2.2441), (53.4809, -2.2370), (53.4836, -2.2443)]  # St Peter's Sq, Piccadilly Gdns, Market St / Exchange Sq
 WALK = 4.8 / 3.6 / 1.25    # metres per second, straight line (4.8 km/h along streets ~25% longer than the crow flies)
 
 
-def step_commute():
-    """Time to Manchester city centre by bus and tram (Metrolink), and how often they run nearby,
-    for each neighbourhood (LSOA), from the Bus Open Data Service North West timetable (all buses and
-    Metrolink). Trains are NOT included: National Rail timetables are not published as open GTFS.
+def read_darwin(path, date, stations):
+    """Passenger trains on `date` (YYYYMMDD) from a Darwin timetable file (Rail Data Marketplace, "Darwin
+    Timetable Files", *_v8.xml.gz): one row per public call at a station in `stations` (TIPLOC -> stop
+    index), with arrival and departure in seconds after midnight. Operational stops, passing points,
+    cancelled calls and non-passenger trains are skipped."""
+    import gzip
+    import xml.etree.ElementTree as ET
+    day = f"{date[:4]}-{date[4:6]}-{date[6:]}"
+    tsec = lambda t: int(t[:2]) * 3600 + int(t[3:5]) * 60 + (int(t[6:8]) if len(t) > 5 else 0)
+    rows, n = [], 0
+    with gzip.open(path) as fh:
+        for ev, el in ET.iterparse(fh):
+            if not el.tag.endswith("}Journey"):
+                continue
+            if el.get("ssd") == day and el.get("isPassengerSvc") != "false" and el.get("can") != "true":
+                n += 1
+                prev, offset, seq = None, 0, 0
+                for loc in el:
+                    kind = loc.tag.split("}")[1]
+                    if kind not in ("OR", "IP", "DT") or loc.get("can") == "true":
+                        continue
+                    pta, ptd = loc.get("pta"), loc.get("ptd")
+                    if not (pta or ptd):
+                        continue
+                    a, d = tsec(pta or ptd), tsec(ptd or pta)
+                    if prev is not None and a + offset < prev - 6 * 3600:
+                        offset += 24 * 3600  # past midnight
+                    a, d = a + offset, d + offset
+                    prev = d
+                    seq += 1
+                    s_ = stations.get(loc.get("tpl"))
+                    if s_ is not None:
+                        rows.append((el.get("rid"), seq, s_, a, d))
+            el.clear()
+    print(f"  rail: {n:,} passenger trains on {day}, {len(rows):,} calls at stations in the area")
+    return pd.DataFrame(rows, columns=["trip_id", "seq", "s", "arr", "dep"])
 
-    Commute: on COMMUTE_DATE, the latest time you can leave the neighbourhood's centre and still be
-    within 500 m of St Peter's Square, Piccadilly Gardens or Exchange Square by 09:00 (reverse
-    connection scan; walking at 4.8 km/h to, from and between stops up to 1 km / 400 m). Minutes =
-    09:00 minus that time, so it includes walking and transfers but not waiting at the first stop.
+
+def step_commute():
+    """Time to Manchester city centre by public transport (bus, Metrolink and train), and how often
+    buses and trams run nearby, for each neighbourhood (LSOA). Buses and Metrolink: the Bus Open Data
+    Service North West timetable (GTFS). Trains: the Rail Delivery Group's Darwin timetable file
+    (data/raw/rail/*_v8.xml.gz, from the Rail Data Marketplace; needs a free account), when present.
+
+    Commute: on COMMUTE_DATE, the latest time you can leave the neighbourhood's centre and still reach
+    St Peter's Square, Piccadilly Gardens or Exchange Square by a given time, walking the last part from any
+    stop or station within 1 km (reverse connection scan; walking at 4.8 km/h up to 1 km to a bus or tram stop or
+    2 km to a station, and 400 m between stops; 1 minute to change between buses or trams, 3 at a station). Minutes =
+    the arrival time minus that, taking the quickest of arrivals by 08:00, 08:10 ... 09:00, so it is the
+    door-to-door journey time including walking and changes, not waiting at either end.
     Frequency: buses and trams leaving stops within 400 m of the centre between 07:00 and 09:00, per hour."""
     bods = RAW / "gtfs" / "bods_north_west.zip"
     if not bods.exists():
@@ -333,6 +374,21 @@ def step_commute():
                              usecols=["trip_id", "arrival_time", "departure_time", "stop_id", "stop_sequence"]):
             c = c[c.trip_id.isin(tmode.keys()) & c.stop_id.isin(sidx.keys())]
             parts.append(c)
+    # rail stations (NaPTAN "9100" + TIPLOC) as extra stops after the bus/tram ones
+    rail_files = sorted((RAW / "rail").glob("*_v8.xml.gz")) if (RAW / "rail").exists() else []
+    n_bus = len(stops)
+    rail = None
+    if rail_files:
+        nap = pd.read_parquet(EXT / "naptan.parquet")
+        rs = nap[(nap.StopType == "RLY") & nap.ATCOCode.str.startswith("9100")].drop_duplicates("ATCOCode")
+        rx, ry = rs.Easting.astype(float).to_numpy(), rs.Northing.astype(float).to_numpy()
+        rs = rs.assign(x=rx, y=ry)
+        rs = rs[(rs.x > box[0]) & (rs.x < box[1]) & (rs.y > box[2]) & (rs.y < box[3])]
+        stations = {code[4:]: n_bus + k for k, code in enumerate(rs.ATCOCode)}
+        stops = pd.concat([stops, pd.DataFrame({"stop_id": "RAIL:" + rs.ATCOCode.str[4:], "stop_lat": rs.Latitude.astype(float),
+                                                "stop_lon": rs.Longitude.astype(float), "x": rs.x, "y": rs.y})], ignore_index=True)
+        rail = read_darwin(rail_files[-1], COMMUTE_DATE, stations)
+    is_rail_stop = np.arange(len(stops)) >= n_bus
     st = pd.concat(parts)
     st["arr"], st["dep"] = hms(st.arrival_time), hms(st.departure_time)
     st = st[(st.dep >= 5 * 3600) & (st.arr <= COMMUTE_ARRIVE + 600)]
@@ -342,12 +398,18 @@ def step_commute():
     # connections: consecutive stops of the same trip
     same = st.trip_id.values[1:] == st.trip_id.values[:-1]
     con = pd.DataFrame({"trip": st.trip_id.values[:-1][same], "a": st.s.values[:-1][same], "b": st.s.values[1:][same],
-                        "td": st.dep.values[:-1][same], "ta": st.arr.values[1:][same]})
+                        "td": st.dep.values[:-1][same], "ta": st.arr.values[1:][same], "rail": False})
+    if rail is not None and len(rail):
+        r = rail[(rail.dep >= 5 * 3600) & (rail.arr <= COMMUTE_ARRIVE + 600)].sort_values(["trip_id", "seq"])
+        same_r = r.trip_id.values[1:] == r.trip_id.values[:-1]
+        con = pd.concat([con, pd.DataFrame({"trip": "R" + r.trip_id.values[:-1][same_r], "a": r.s.values[:-1][same_r],
+                                            "b": r.s.values[1:][same_r], "td": r.dep.values[:-1][same_r],
+                                            "ta": r.arr.values[1:][same_r], "rail": True})], ignore_index=True)
     con = con[con.ta <= COMMUTE_ARRIVE].sort_values("td", ascending=False)
     trip_id = {t: i for i, t in enumerate(con.trip.unique())}
     ctrip = con.trip.map(trip_id).values
-    ca, cb, ctd, cta = con.a.values, con.b.values, con.td.values, con.ta.values
-    print(f"  {len(con):,} bus/tram connections before 09:00 on {COMMUTE_DATE}, {len(stops):,} stops")
+    ca, cb, ctd, cta, crail = con.a.values, con.b.values, con.td.values, con.ta.values, con.rail.values
+    print(f"  {len(con):,} connections before 09:00 on {COMMUTE_DATE} ({int(crail.sum()):,} by train), {len(stops):,} stops")
 
     # footpaths between stops within 400 m (grid hashing)
     X, Y = stops.x.values, stops.y.values
@@ -363,53 +425,75 @@ def step_commute():
             m = (d <= 400) & (cand != i)
             nbr[i] = list(zip(cand[m].tolist(), (d[m] / WALK).astype(int).tolist()))
 
-    # reverse connection scan: L[s] = latest time you can be at stop s and still arrive by 09:00
+    # reverse connection scan: L[s] = latest time you can be at stop s and still arrive by `deadline`.
+    # Run for arrivals by 08:00, 08:10 ... 09:00; an area's journey time is the shortest of
+    # (deadline - latest departure), so waiting at the destination for 9:00 doesn't count.
     NEG = -10 ** 9
-    L = np.full(len(stops), NEG, dtype=np.int64)
-    for lat, lon in CITY_CENTRE:
-        tx, ty = to_bng.transform(lon, lat)
-        d = np.hypot(X - tx, Y - ty)
-        for i in np.where(d <= 500)[0]:
-            L[i] = max(L[i], COMMUTE_ARRIVE - int(d[i] / WALK))
-    for i in np.where(L > NEG)[0]:
-        for j, w in nbr[i]:
-            L[j] = max(L[j], L[i] - w)
-    reach = np.zeros(len(trip_id), dtype=bool)
-    for k in range(len(con)):
-        t = ctrip[k]
-        if reach[t] or cta[k] <= L[cb[k]] - 60 * (L[cb[k]] < COMMUTE_ARRIVE - 1200):  # 1 min to change, except near the end
-            reach[t] = True
-            a, td = ca[k], ctd[k]
-            if td > L[a]:
-                L[a] = td
-                for j, w in nbr[a]:
-                    if td - w > L[j]:
-                        L[j] = td - w
+    change = np.where(is_rail_stop, 180, 60)  # minutes to change: 1 at a bus/tram stop, 3 at a station
+    centre_d = [np.hypot(X - tx, Y - ty) for tx, ty in (to_bng.transform(lon, lat) for lat, lon in CITY_CENTRE)]
+
+    def scan(deadline):
+        L = np.full(len(stops), NEG, dtype=np.int64)
+        for d in centre_d:
+            for i in np.where(d <= 1000)[0]:  # walk the rest from any stop or station within 1 km
+                L[i] = max(L[i], deadline - int(d[i] / WALK))
+        for i in np.where(L > NEG)[0]:
+            for j, w in nbr[i]:
+                L[j] = max(L[j], L[i] - w)
+        final = L.copy()  # stops from which you simply walk to the centre (no change buffer there)
+        via = np.zeros(len(stops), dtype=bool)  # the route from this stop uses a train
+        reach = np.zeros(len(trip_id), dtype=bool)
+        trip_rail = np.zeros(len(trip_id), dtype=bool)
+        for k in range(len(con)):
+            if cta[k] > deadline:
+                continue
+            t, b = ctrip[k], cb[k]
+            if not reach[t] and cta[k] <= L[b] - (0 if L[b] == final[b] else change[b]):
+                reach[t] = True
+                trip_rail[t] = crail[k] or via[b]
+            if reach[t]:
+                a, td = ca[k], ctd[k]
+                if td > L[a]:
+                    L[a] = td
+                    via[a] = trip_rail[t]
+                    for j, w in nbr[a]:
+                        if td - w > L[j]:
+                            L[j] = td - w
+                            via[j] = trip_rail[t]
+        return L, via
+
+    runs = [(dl,) + scan(dl) for dl in range(8 * 3600, COMMUTE_ARRIVE + 1, 600)]
 
     # each neighbourhood: walk up to 1 km to a stop
     stops_xy = np.column_stack([X, Y])
     best = np.full(len(codes), np.nan)
+    by_train = np.zeros(len(codes), dtype=bool)
     freq = np.zeros(len(codes))
     nearby = st[(st.dep >= 7 * 3600) & (st.dep < 9 * 3600)].groupby("s").trip_id.nunique()
-    dep_count = np.zeros(len(stops))
+    dep_count = np.zeros(n_bus)
     dep_count[nearby.index.values] = nearby.values
     for k, (x, y) in enumerate(zip(cx, cy)):
         d = np.hypot(X - x, Y - y)
-        m = d <= 1000
+        m = (d <= 1000) | (is_rail_stop & (d <= 2000))  # walk up to 1 km to a bus/tram stop, 2 km to a station
         if m.any():
-            lt = (L[m] - d[m] / WALK).max()
-            if lt > NEG / 2:
-                best[k] = (COMMUTE_ARRIVE - lt) / 60
+            idx_m = np.where(m)[0]
+            for dl, L, via in runs:
+                v = L[idx_m] - d[idx_m] / WALK
+                if v.max() > NEG / 2 and not (dl - v.max()) / 60 >= best[k]:
+                    best[k] = (dl - v.max()) / 60
+                    by_train[k] = via[idx_m[v.argmax()]]
         for lat, lon in CITY_CENTRE:  # in the city centre itself: walking may be quickest
             tx, ty = to_bng.transform(lon, lat)
             walk = np.hypot(x - tx, y - ty) / WALK / 60
-            if walk <= 30:
-                best[k] = np.nanmin([best[k], walk])
-        freq[k] = dep_count[d <= 400].sum() / 2
-    out = pd.DataFrame({"lsoa21cd": codes, "commute_min": pd.Series(np.round(best)).astype("Int64"), "pt_per_hour": np.round(freq).astype(int)})
+            if walk <= 30 and not walk >= best[k]:
+                best[k], by_train[k] = walk, False
+        freq[k] = dep_count[d[:n_bus] <= 400].sum() / 2
+    out = pd.DataFrame({"lsoa21cd": codes, "commute_min": pd.Series(np.round(best)).astype("Int64"),
+                        "by_train": by_train, "pt_per_hour": np.round(freq).astype(int),
+                        "with_rail": rail is not None})
     write(out, "commute.parquet")
-    print(f"  median {out.commute_min.median():.0f} min to the city centre by bus/tram; "
-          f"{out.commute_min.isna().sum()} areas with no bus/tram route arriving by 09:00")
+    print(f"  median {out.commute_min.median():.0f} min to the city centre; fastest route uses a train for "
+          f"{by_train.mean():.0%} of areas; {out.commute_min.isna().sum()} areas with no route arriving by 09:00")
     return True
 
 

@@ -734,8 +734,9 @@ for i, a in enumerate(areas):
     a["flood"] = round(float(((flood_r[placed] >= 2) | (flood_s[placed] >= 2)).mean()) * 100) if placed.any() else None
 
 # ---------------------------------------------------------------- commute (make_extracts.py commute)
-# minutes to Manchester city centre by bus/tram, arriving by 09:00 (no trains: no open rail timetable),
-# and buses/trams per hour leaving stops within 400 m, 07:00-09:00
+# door-to-door minutes to Manchester city centre by public transport (bus, Metrolink and, when the Darwin
+# rail file is present, train) for a morning arrival, whether the quickest route uses a train, and
+# buses/trams per hour leaving stops within 400 m, 07:00-09:00
 if (EXT / "commute.parquet").exists():
     cm = pd.read_parquet(EXT / "commute.parquet").set_index("lsoa21cd")
     for a in areas:
@@ -744,7 +745,11 @@ if (EXT / "commute.parquet").exists():
             a["ptph"] = int(r.pt_per_hour)
             if pd.notna(r.commute_min):
                 a["cc"] = int(r.commute_min)
-    print(f"Commute: {sum('cc' in a for a in areas):,} areas with a bus/tram time to the city centre")
+                if "by_train" in r and bool(r.by_train):
+                    a["ccr"] = 1
+    commute_rail = bool(cm.with_rail.any()) if "with_rail" in cm else False
+    print(f"Commute: {sum('cc' in a for a in areas):,} areas with a time to the city centre"
+          f" ({'with' if commute_rail else 'without'} trains; quickest by train for {sum('ccr' in a for a in areas):,})")
 
 # ---------------------------------------------------------------- Census 2021 profile (make_extracts.py census2021)
 CENSUS_KEYS = ["age_0_15", "age_16_29", "age_30_64", "age_65", "median_age", "hh_single", "hh_children", "hh_66",
@@ -938,6 +943,7 @@ data = {
     "floodBands": FLOOD_BANDS,
     "floodColors": FLOOD_COLORS,
     "crimeCouncil": crime_council,
+    "commuteRail": commute_rail if (EXT / "commute.parquet").exists() else False,
     "censusKeys": CENSUS_KEYS,
     "roadMeta": road_meta,
     "tax": tax_meta,

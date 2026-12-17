@@ -22,6 +22,7 @@ decide what can be shared, not legal advice.
 | Ofcom Connected Nations | OGL | Free use with attribution. |
 | CQC ratings | OGL | CQC asks sites using its data to say so (footer). |
 | Conservation areas and listed buildings (planning.data.gov.uk; Historic England) | OGL | Attribution; listing data © Historic England. Not every council has published its conservation areas yet. |
+| Rail Delivery Group Darwin timetable (Rail Data Marketplace, "Darwin Timetable Files") | Rail Data Marketplace licence accepted with the free account | Used only to compute commute times; no timetable data is published. Attribution in the footer. |
 | Environment Agency flood risk (NaFRA 2025, rivers and sea, surface water) | OGL | Free use with attribution. Modelled risk, not a guarantee; insurers and lenders use their own data. |
 | OpenStreetMap amenities (via Geofabrik) | **Open Database Licence (ODbL) v1.0** | Attribution "© OpenStreetMap contributors" (in the footer), and **share-alike**: `data/extracts/amenities.parquet` and `site/amenities.js` are derived databases, made available under ODbL v1.0. |
 | IoD 2025, DfE schools register and census, Ofsted outcomes, DfT NaPTAN, Defra noise maps, House of Commons Library MSOA names | OGL | Free use with attribution. |

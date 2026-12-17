@@ -119,11 +119,14 @@ performance`): KS2 (end of primary) % meeting the expected and higher standard i
 and maths; GCSE Attainment 8 and % grade 5+ in English and maths (Progress 8 is suspended for
 2024/25 and 2025/26). Compared with the England average for state mainstream schools.
 
-Commute: minutes from each neighbourhood's centre to Manchester city centre (St Peter's Square,
-Piccadilly Gardens or Exchange Square) by bus or Metrolink, arriving by 9am on a weekday
-(`make_extracts.py commute`, a reverse connection scan over the BODS North West timetable, walking
-at 4.8 km/h). Trains are not included: National Rail timetables are not open data (the Rail Delivery
-Group feed needs a free account). Also buses and trams per hour within 400 m, 7–9am.
+Commute: door-to-door minutes from each neighbourhood's centre to Manchester city centre (St Peter's
+Square, Piccadilly Gardens or Exchange Square) by bus, Metrolink or train, for a weekday morning
+(`make_extracts.py commute`: a reverse connection scan over the BODS North West timetable and the
+Rail Delivery Group's Darwin timetable; quickest of arrivals by 08:00, 08:10 … 09:00; walking at
+4.8 km/h up to 1 km to a stop or 2 km to a station; 1 minute to change between buses/trams, 3 at a
+station). The Darwin file comes from the Rail Data Marketplace (free account, product "Darwin
+Timetable Files"): download the newest `*_v8.xml.gz` into `data/raw/rail/` on a normal weekday and
+set `COMMUTE_DATE` to that date. Also buses and trams per hour within 400 m, 7–9am.
 
 Crime: police.uk street-level crime for Cheshire (last 12 months per neighbourhood by type, per 1,000
 residents from Census 2021). Greater Manchester Police has not published street-level crime since
@@ -147,7 +150,7 @@ School admissions: DfE primary and secondary applications and offers (school lev
 entry; `make_extracts.py admissions`): places, families who put the school first and how many of them
 got a place. Shown in school popups and lists, the area finder and the comparison.
 
-Find areas for me: pick a budget, a maximum bus/tram time and how important each factor is (schools,
+Find areas for me: pick a budget, a maximum commute time and how important each factor is (schools,
 crime, quiet, flood, deprivation, families, shops & parks, transport, price growth, broadband, air).
 Each neighbourhood is ranked against all others on each factor (0–1), the ranks are averaged with the
 chosen weights into a 0–100 match score, the map is coloured by it and the top 10 are listed.
